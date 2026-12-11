@@ -24,9 +24,34 @@ python main.py gather [20260507]
 - `output/YYYYMMDD.txt`: 投稿用ファイル。文字数制限を超える場合は自動で分割されます。
 - `output/YYYYMMDD.raw.txt`: 分割前の生データ。記録や再編集用に使用します。
 
+`output` 直下には最新日付の出力だけを置きます。`gather` / `merge` の実行後、それより前の日付の `YYYYMMDD.txt` / `.raw.txt` は月別フォルダ（`output/YYMM/`、例: `output/2612/`）へ自動で移します（同じ名前のファイルがあれば上書き）。
+
 NHKの番組は、初回放送に加えて再放送（アンコール）も収集対象です。番組ページの一覧には「初回放送日」しか表示されないため、ページに埋め込まれた放送予定データ（直近・次回の放送日時）から対象日の再放送を判定します。このデータはエピソードごとに直近・次回の各1回分しか保持されないため、再放送の取得は放送日から日を置かずに実行してください。
 
-### 2. watch-list DBへの登録
+### 2. X(@NHK_BS1)からの番組取得
+
+「英雄たちの選択」「アナザーストーリーズ」「世界のドキュメンタリー」は、NHK ONEの番組ページだけでは再放送（選）や正しい回のタイトルを取りこぼすため、@NHK_BS1の告知ポスト（`NHK BS1 12/09 21:00 アナザーストーリーズ「スーパーカー狂想曲」` の形式）から取得します。
+
+```bash
+python main.py xsearch [20260507]
+```
+
+- twitter-html-extractor のGUI操作で、`config/programs.json` の `xsearch` に定義した3つのキーワードでXを検索します。座標の確認（`保存された位置を使用しますか？`）、検索欄のクリアと入力、待ち時間、HTMLのコピーまで、extractorと同じ関数・同じ設定（extractorの `data/config/positions.json` と `config.py` の `WAIT_SECONDS`）を使います。
+- extractorは、このリポジトリと同じ階層の `twitter-html-extractor` を使います。
+- 検索クエリは `英雄の選択 from:NHK_BS1` のように期間を付けずに検索します（`since`/`until` を付けると正しく取れないため）。該当日は、検索結果のポスト本文の日付（`NHK BS1 12/10 ...`）で絞り込みます。コピーされるのは画面に表示されたポストだけなので、古い日付を指定すると結果に含まれないことがあります。
+- エピソードURLは、番組のシリーズページに埋め込まれたエピソード情報と、放送日時→タイトルの順に照合して決めます。終了時刻もここから補います。
+- 取得したHTMLは `output/x/YYMM/YYYYMMDD_<番組キー>.html`、結果は `output/x/YYMM/YYYYMMDD.x.json` に、月別フォルダへ直接保存します（手で移す必要はありません）。`--from-html` を付けると、X検索をせずに保存済みのHTMLを解析し直します。
+- シリーズページに無い古い回の再放送などはURLを特定できません。その場合は最後に、見つからなかった番組を1件ずつ、Google検索URL（クエリ `"番組名" "タイトル" "NHK ONE"` を埋め込んだもの）とともに表示し、入力待ちになります。検索して見つけた正しいエピソードURLを入力すると `.x.json` に保存されます。Enterだけで飛ばした番組は、`.x.json` の `url` がGoogle検索URLのまま残り、次にxsearchを実行したときにもう一度聞かれます（入力済みのURLは再実行しても残ります）。
+
+### 3. gatherとxsearchの結果の統合
+
+```bash
+python main.py merge [20260507]
+```
+
+`output/YYYYMMDD.raw.txt`（無ければ `.txt`、月別アーカイブも参照）と `output/x/YYMM/YYYYMMDD.x.json` を統合して、`.txt` / `.raw.txt` を作り直します。同じ回（同じURL、または同じ番組名・タイトル・開始時刻）はX側を残します。X側でURLを特定できなかった回は、gather側（手で入れたものを含む）のURLを引き継ぎます。何度実行しても結果は同じです。
+
+### 4. watch-list DBへの登録
 
 `gather` の結果を確認・編集した後、以下を実行するとwatch-listのDBへ登録します。`raw.txt` がある場合は、分割前の内容を使います。`output/YYYYMMDD.*` がない場合は、`output/YYMM/YYYYMMDD.*` の月別アーカイブも参照します。
 
@@ -48,14 +73,14 @@ python main.py append [20260507]
 
 ただし、NHK ONEのエピソードURL（`.../ep/<ID>`）のように1回の放送に固有なURLは、放送日が異なっても同一URLが登録済みであれば重複としてスキップします。これにより、再放送で同じ回が別の日に収集されてもwatch-listには重複登録されません。報道1930のアーカイブ一覧URLのように複数の放送日で共有されるURLは、従来どおり放送日ごとに登録されます。
 
-### 3. URLの確認
+### 5. URLの確認
 取得したURLに間違いがないか、ブラウザで一括確認できます。
 （日付省略時は前日）
 ```bash
 python main.py open [20260507]
 ```
 
-### 4. Twitterへの投稿
+### 6. Twitterへの投稿
 `YYYYMMDD.txt` の内容を読み込み、自動で分割して投稿します。
 （日付省略時は前日）
 実行時にコンソール上で**投稿内容のプレビュー**が表示されます。
@@ -69,6 +94,7 @@ Twitterの文字数制限（日本語140文字相当）を超える番組ブロ�
 ## ディレクトリ構造
 - `core/`: ログ、モデル、ユーティリティ
 - `scrapers/`: 各媒体のスクレイピングロジック
-- `actions/`: コマンドの実体 (gather, post, open)
+- `actions/`: コマンドの実体 (gather, xsearch, merge, append, post, open)
 - `config/`: 番組設定 (`programs.json`)
 - `output/`: 生成ファイル
+- `tests/`: テスト（`python3 -m pytest tests`）

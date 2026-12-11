@@ -32,13 +32,13 @@
         {"name": "ガイアの夜明け", "channel": "テレ東", "time": "22:00-22:54", "urls": ["https://txbiz.tv-tokyo.co.jp/gaia/oa", "https://txbiz.tv-tokyo.co.jp/gaia/feature"]},
         {"name": "カンブリア宮殿", "channel": "テレ東", "time": "23:06-23:55", "urls": ["https://txbiz.tv-tokyo.co.jp/cambria/oa"]}
     ],
-    "twitter": {
-        "user": "nhk_docudocu",
+    "xsearch": {
+        "user": "NHK_BS1",
+        "channel": "NHK BS",
         "programs": [
-            "アナザーストーリーズ",
-            "世界のドキュメンタリー",
-            "Asia Insight",
-            "英雄たちの選択"
+            {"key": "heroes", "keyword": "英雄の選択", "name": "英雄たちの選択", "series_url": "https://www.web.nhk/tv/an/heroes/pl/series-tep-2QVXZQV7NM"},
+            {"key": "another", "keyword": "アナザーストーリーズ", "name": "アナザーストーリーズ", "series_url": "https://www.web.nhk/tv/an/anotherstories/pl/series-tep-VWRZ1WWNYP"},
+            {"key": "wdoc", "keyword": "世界のドキュメンタリー", "name": "世界のドキュメンタリー", "series_url": "https://www.web.nhk/tv/an/wdoc/pl/series-tep-WV2GPJ1YY9"}
         ]
     }
 }

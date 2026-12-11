@@ -1,4 +1,3 @@
-import json
 import re
 import requests
 from bs4 import BeautifulSoup
@@ -8,6 +7,7 @@ from typing import List
 from core.models import Episode
 from scrapers.base import BaseScraper
 from core.utils import convert_jp_ampm_to_24h
+from scrapers.nhk_one import parse_rsc_objects
 
 class NHKScraper(BaseScraper):
     def scrape(self, target_date: datetime, global_start: float, current_index: int = 1, total_count: int = 1) -> List[Episode]:
@@ -199,22 +199,7 @@ class NHKScraper(BaseScraper):
         return current_time_info
 
     def _parse_rsc_objects(self, html: str) -> list:
-        # Next.js が self.__next_f.push([1,"..."]) で埋め込む RSC ペイロードを JSON オブジェクト列に復元する
-        chunks = re.findall(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', html)
-        try:
-            payload = "".join(json.loads('"' + c + '"') for c in chunks)
-        except ValueError:
-            return []
-        objs = []
-        for line in payload.split("\n"):
-            m = re.match(r"^[0-9a-f]+:([\[{].*)$", line)
-            if not m:
-                continue
-            try:
-                objs.append(json.loads(m.group(1)))
-            except ValueError:
-                pass
-        return objs
+        return parse_rsc_objects(html)
 
     def _extract_event_times(self, html: str, target_date: datetime) -> dict[str, str]:
         # 再放送(アンコール)は一覧の表示テキストに初回放送日しか出ないため、
