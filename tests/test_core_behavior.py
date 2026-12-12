@@ -1,0 +1,91 @@
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+from bs4 import BeautifulSoup
+
+import core.output as co
+import core.watch_list_api as api
+from core.models import Episode
+from core.utils import TWEET_MAX_LENGTH, count_tweet_length, split_program_block
+from scrapers.nhk import NHKScraper
+
+
+class NHKTitleTest(unittest.TestCase):
+    def setUp(self):
+        self.scraper = NHKScraper([])
+
+    def _anchor(self, *texts):
+        html = "<a>" + "".join(f"<p>{t}</p>" for t in texts) + "</a>"
+        return BeautifulSoup(html, "html.parser").a
+
+    def test_strips_program_name_only_before_separator(self):
+        strip = self.scraper._strip_program_name
+        self.assertEqual(strip("時論公論「円安」", "時論公論"), "「円安」")
+        self.assertEqual(strip("時論公論+ 解説", "時論公論"), "時論公論+ 解説")
+        self.assertEqual(strip("所さん！事件ですよ：詐欺", "所さん!事件ですよ"), "詐欺")
+
+    def test_anchor_with_three_paragraphs(self):
+        a = self._anchor("番組名の見出し", "回のタイトル", "あらすじ")
+        self.assertEqual(self.scraper._extract_title_from_anchor(a, "番組"), ("番組名の見出し", "回のタイトル"))
+
+    def test_anchor_skips_name_and_date(self):
+        a = self._anchor("所さん！事件ですよ", "2026年12月7日")
+        self.assertEqual(
+            self.scraper._extract_title_from_anchor(a, "所さん!事件ですよ"),
+            ("所さん!事件ですよ", "2026年12月7日"),
+        )
+
+    def test_detail_page_title(self):
+        soup = BeautifulSoup('<meta property="og:title" content="回のタイトル - 番組！ - NHK">', "html.parser")
+        self.assertEqual(self.scraper._extract_title_from_detail(soup, "番組!"), ("番組！", "回のタイトル"))
+
+
+class SplitProgramBlockTest(unittest.TestCase):
+    def test_keeps_every_item_and_respects_limit(self):
+        items = "".join(f"\n・{'あ' * 40}{i}\nhttps://example.com/{i}" for i in range(6))
+        tweets = split_program_block("●番組(NHK総合)" + items, "見出し\n\n")
+        self.assertGreater(len(tweets), 1)
+        self.assertTrue(all(count_tweet_length(t) <= TWEET_MAX_LENGTH for t in tweets))
+        self.assertEqual(sum(t.count("https://") for t in tweets), 6)
+
+
+class WriteAndParseTest(unittest.TestCase):
+    def test_round_trip(self):
+        episodes = [
+            Episode("番組A", "NHK総合", "回1", "https://example.com/1", "21:00-21:50"),
+            Episode("番組B (特集)", "BS-TBS", "回2", "", ""),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            out_file, _ = co.write_output(Path(d), "20261207", episodes)
+            self.assertEqual(co.parse_output(out_file.read_text(encoding="utf-8")), episodes)
+
+
+class WatchListDedupTest(unittest.TestCase):
+    def test_skips_registered_items(self):
+        fixed = "https://www.web.nhk/tv/pl/series-tep-A/ep/ABC123"
+        shared = "https://example.com/archive"
+        existing = {f"2026-12-01:{fixed}", f"2026-12-01:{shared}"}
+        episodes = [
+            Episode("A", "NHK総合", "再放送", fixed),     # 回に固有のURLは日付が違っても重複
+            Episode("B", "BS-TBS", "別の日", shared),     # 共有URLは日付が違えば登録
+            Episode("C", "テレ東", "URL無し", ""),
+        ]
+        sent = []
+
+        def fake_post(_base, items):
+            sent.extend(items)
+            return {"created": len(items)}
+
+        with mock.patch.object(api, "_fetch_existing_external_ids", return_value=existing), \
+                mock.patch.object(api, "_post_import", side_effect=fake_post):
+            result = api.append_episodes_to_watch_list(episodes, "2026-12-07", api_url="https://wl.example.com")
+
+        self.assertEqual([i["title"] for i in sent], ["別の日", "URL無し"])
+        self.assertEqual(result, {"created": 2, "skipped": 1, "errors": 0})
+
+
+if __name__ == "__main__":
+    unittest.main()

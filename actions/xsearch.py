@@ -15,25 +15,20 @@ from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
+from core.config import load_config
 from core.logger import setup_logger
-from core.output import OUTPUT_DIR, x_dir
+from core.output import OUTPUT_DIR, x_dir, x_json_path
 from scrapers.base import BaseScraper
 from scrapers.nhk_one import extract_episodes
 from scrapers.x_nhkbs1 import is_search_url, parse_timeline_html, parse_tweet, to_x_episode
 
-CONFIG_PATH = Path(__file__).parent.parent / "config" / "programs.json"
 DEFAULT_EXTRACTOR_DIR = Path(__file__).resolve().parents[2] / "twitter-html-extractor"
-
-
-def x_json_path(target_date_str: str) -> Path:
-    return x_dir(target_date_str) / f"{target_date_str}.x.json"
 
 
 def run_xsearch(target_date_str: str, from_html: bool = False):
     logger = setup_logger("xsearch")
     target_date = datetime.strptime(target_date_str, "%Y%m%d")
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        conf = json.load(f)["xsearch"]
+    conf = load_config()["xsearch"]
     programs = conf["programs"]
 
     logger.info(f"=== X検索開始 ({target_date_str}) ===")

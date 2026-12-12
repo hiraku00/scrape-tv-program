@@ -2,12 +2,10 @@
 
 import json
 from dataclasses import replace
-from pathlib import Path
-from typing import Optional
 
 from core.logger import setup_logger
 from core.models import Episode
-from core.output import OUTPUT_DIR, archive_old_outputs, parse_output, resolve_output_file, write_output, x_dir
+from core.output import OUTPUT_DIR, archive_old_outputs, parse_output, resolve_output_file, write_output, x_json_path
 from scrapers.nhk_one import normalize_title
 from scrapers.x_nhkbs1 import is_search_url
 
@@ -15,8 +13,8 @@ from scrapers.x_nhkbs1 import is_search_url
 def run_merge(target_date_str: str):
     logger = setup_logger("merge")
 
-    x_path = _resolve_x_json(target_date_str)
-    if x_path is None:
+    x_path = x_json_path(target_date_str)
+    if not x_path.exists():
         logger.error(f"xsearchの結果が見つかりません: output/x/{target_date_str[2:6]}/{target_date_str}.x.json（先に xsearch を実行してください）")
         return
     x_episodes = [
@@ -77,8 +75,3 @@ def merge_episodes(gather_episodes: list[Episode], x_episodes: list[Episode]) ->
 def _episode_key(e: Episode) -> tuple:
     start = e.broadcast_time.split("-")[0] if e.broadcast_time else ""
     return (e.program_name, normalize_title(e.title), start)
-
-
-def _resolve_x_json(target_date_str: str) -> Optional[Path]:
-    candidate = x_dir(target_date_str) / f"{target_date_str}.x.json"
-    return candidate if candidate.exists() else None

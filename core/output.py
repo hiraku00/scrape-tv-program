@@ -56,6 +56,11 @@ def x_dir(target_date_str: str) -> Path:
     return OUTPUT_DIR / "x" / target_date_str[2:6]
 
 
+def x_json_path(target_date_str: str) -> Path:
+    """xsearchの結果（YYYYMMDD.x.json）のパス。"""
+    return x_dir(target_date_str) / f"{target_date_str}.x.json"
+
+
 def resolve_output_file(target_date_str: str) -> Optional[Path]:
     """対象日の出力ファイルを、直下と月別アーカイブから探す。
 

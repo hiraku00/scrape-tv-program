@@ -26,6 +26,21 @@ def parse_rsc_objects(html: str) -> list:
     return objs
 
 
+def iter_rsc_dicts(html: str):
+    """埋め込みJSON内のすべてのdictを、出現順（親が先）にたどる。"""
+    def walk(o):
+        if isinstance(o, dict):
+            yield o
+            for v in o.values():
+                yield from walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                yield from walk(v)
+
+    for obj in parse_rsc_objects(html):
+        yield from walk(obj)
+
+
 @dataclass
 class EpisodeInfo:
     """シリーズページに埋め込まれた1エピソード分の情報。"""
@@ -42,26 +57,18 @@ def extract_episodes(html: str) -> List[EpisodeInfo]:
     """シリーズページの埋め込みJSONから、エピソードのID・名前・放送日時を取り出す。"""
     found: dict[str, EpisodeInfo] = {}
 
-    def walk(o):
-        if isinstance(o, dict):
-            ep_id = o.get("id")
-            if ep_id and any(k in o for k in EVENT_KEYS):
-                info = found.setdefault(ep_id, EpisodeInfo(id=ep_id, name=o.get("name") or ""))
-                if not info.name and o.get("name"):
-                    info.name = o["name"]
-                for key in EVENT_KEYS:
-                    ev = o.get(key) or {}
-                    start, end = ev.get("startDate", ""), ev.get("endDate", "")
-                    if start and (start, end) not in info.events:
-                        info.events.append((start, end))
-            for v in o.values():
-                walk(v)
-        elif isinstance(o, list):
-            for v in o:
-                walk(v)
-
-    for obj in parse_rsc_objects(html):
-        walk(obj)
+    for o in iter_rsc_dicts(html):
+        ep_id = o.get("id")
+        if not ep_id or not any(k in o for k in EVENT_KEYS):
+            continue
+        info = found.setdefault(ep_id, EpisodeInfo(id=ep_id, name=o.get("name") or ""))
+        if not info.name and o.get("name"):
+            info.name = o["name"]
+        for key in EVENT_KEYS:
+            ev = o.get(key) or {}
+            start, end = ev.get("startDate", ""), ev.get("endDate", "")
+            if start and (start, end) not in info.events:
+                info.events.append((start, end))
     return list(found.values())
 
 

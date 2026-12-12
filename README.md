@@ -97,4 +97,4 @@ Twitterの文字数制限（日本語140文字相当）を超える番組ブロ�
 - `actions/`: コマンドの実体 (gather, xsearch, merge, append, post, open)
 - `config/`: 番組設定 (`programs.json`)
 - `output/`: 生成ファイル
-- `tests/`: テスト（`python3 -m pytest tests`）
+- `tests/`: テスト（`pip install -r requirements-dev.txt` の後、`python3 -m pytest tests`）

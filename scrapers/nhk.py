@@ -7,7 +7,14 @@ from typing import List
 from core.models import Episode
 from scrapers.base import BaseScraper
 from core.utils import convert_jp_ampm_to_24h
-from scrapers.nhk_one import parse_rsc_objects
+from scrapers.nhk_one import iter_rsc_dicts
+
+def _unify_punct(s: str) -> str:
+    """番組名の表記ゆれ（半角"!"と全角"！"など）を吸収するため、句読点を全角に揃える。"""
+    if not s:
+        return s
+    return s.replace("!", "！").replace("?", "？").replace(":", "：").strip()
+
 
 class NHKScraper(BaseScraper):
     def scrape(self, target_date: datetime, global_start: float, current_index: int = 1, total_count: int = 1) -> List[Episode]:
@@ -19,9 +26,6 @@ class NHKScraper(BaseScraper):
             return self._fetch_program(name, program["url"], program["channel"], target_date)
 
         return self._scrape_programs(target_date, global_start, current_index, total_count, name_fn, fetch_fn)
-
-    def _convert_to_24h_format(self, time_str: str) -> str:
-        return convert_jp_ampm_to_24h(time_str)
 
     # 番組名の直後に来たら「番組名の接頭辞」とみなす区切り文字
     _NAME_SEPARATORS = "：:｜|・-–—「」『』【】()（）"
@@ -47,12 +51,6 @@ class NHKScraper(BaseScraper):
         #       そのまま番組名を削除すると空文字になってしまう場合がある。
         #       対策: 句読点を正規化して比較し、<p>が番組名そのものなら番組名を返す。
 
-        def _normalize_punct(s: str) -> str:
-            if not s:
-                return s
-            # 句読点を全角に正規化してNHKのテキストと一致しやすくする
-            return s.replace("!", "！").replace("?", "？").replace(":", "：").strip()
-
         # 要素数が3つ以上の場合、通常は
         # p[0]: 番組タイトル（サブタイトルやキャッチコピー等を含む）
         # p[1]: 各回固有のエピソードタイトル
@@ -63,7 +61,7 @@ class NHKScraper(BaseScraper):
             title_candidate = p_texts[1]
             if (not re.fullmatch(r"(?:\d{4}年)?\d{1,2}月\d{1,2}日(?:.*)?", title_candidate) and
                 not re.fullmatch(r"^『.*』の番組エピソードです$", title_candidate) and
-                _normalize_punct(title_candidate) != _normalize_punct(name)):
+                _unify_punct(title_candidate) != _unify_punct(name)):
                 
                 # 必要に応じて番組名が含まれている場合は除去する
                 cleaned = self._strip_program_name(title_candidate, name)
@@ -73,7 +71,7 @@ class NHKScraper(BaseScraper):
 
         # 要素数が2つ以下、または上記条件に該当しなかった場合は従来のロジックを実行
         for text in p_texts:
-            if not text or _normalize_punct(text) == _normalize_punct(name):
+            if not text or _unify_punct(text) == _unify_punct(name):
                 continue
             if re.fullmatch(r"(?:\d{4}年)?\d{1,2}月\d{1,2}日(?:.*)?", text):
                 continue
@@ -93,13 +91,8 @@ class NHKScraper(BaseScraper):
 
         # ここまでで候補が見つからなければ、表示されている<p>のいずれかが
         # 番組名そのもの（句読点の差などを含む）か確認して、番組名を返す
-        def _normalize(s: str) -> str:
-            if not s:
-                return s
-            return s.replace("!", "！").replace("?", "？").replace(":", "：").strip()
-
         for text in p_texts:
-            if _normalize(text) == _normalize(name):
+            if _unify_punct(text) == _unify_punct(name):
                 return text, ""
 
         return name, ""
@@ -149,11 +142,9 @@ class NHKScraper(BaseScraper):
                 # 設定された番組名 name が含まれるパーツを探す
                 prog_part = None
                 title_part = None
-                def _norm(s: str) -> str:
-                    return s.replace("!", "！").replace("?", "？").replace(":", "：")
                 
                 for p in parts:
-                    if _norm(name) in _norm(p) or _norm(p) in _norm(name):
+                    if _unify_punct(name) in _unify_punct(p) or _unify_punct(p) in _unify_punct(name):
                         prog_part = p
                     else:
                         title_part = p
@@ -192,14 +183,11 @@ class NHKScraper(BaseScraper):
             time_text = time_span.get_text(strip=True)
             if "-" in time_text:
                 parts = time_text.split("-")
-                s = self._convert_to_24h_format(parts[0])
-                e = self._convert_to_24h_format(parts[1])
+                s = convert_jp_ampm_to_24h(parts[0])
+                e = convert_jp_ampm_to_24h(parts[1])
                 return f"{s}-{e}"
-            return self._convert_to_24h_format(time_text)
+            return convert_jp_ampm_to_24h(time_text)
         return current_time_info
-
-    def _parse_rsc_objects(self, html: str) -> list:
-        return parse_rsc_objects(html)
 
     def _extract_event_times(self, html: str, target_date: datetime) -> dict[str, str]:
         # 再放送(アンコール)は一覧の表示テキストに初回放送日しか出ないため、
@@ -208,27 +196,19 @@ class NHKScraper(BaseScraper):
         date_str = target_date.strftime("%Y-%m-%d")
         candidates = {}  # 開始日時 -> [(エピソードID, "HH:MM-HH:MM", 放送済み確定か)]
 
-        def walk(o):
-            if isinstance(o, dict):
-                ep_id = o.get("id")
-                if ep_id and ("detailedRecentEvent" in o or "detailedComingEvent" in o):
-                    events = {}
-                    for key in ("detailedRecentEvent", "detailedComingEvent"):
-                        ev = o.get(key) or {}
-                        start, end = ev.get("startDate", ""), ev.get("endDate", "")
-                        if start.startswith(date_str) and end:
-                            confirmed = key == "detailedRecentEvent" or events.get(start, ("", False))[1]
-                            events[start] = (end, confirmed)
-                    for start, (end, confirmed) in events.items():
-                        candidates.setdefault(start, []).append((ep_id, f"{start[11:16]}-{end[11:16]}", confirmed))
-                for v in o.values():
-                    walk(v)
-            elif isinstance(o, list):
-                for v in o:
-                    walk(v)
-
-        for obj in self._parse_rsc_objects(html):
-            walk(obj)
+        for o in iter_rsc_dicts(html):
+            ep_id = o.get("id")
+            if not ep_id or not ("detailedRecentEvent" in o or "detailedComingEvent" in o):
+                continue
+            events = {}
+            for key in ("detailedRecentEvent", "detailedComingEvent"):
+                ev = o.get(key) or {}
+                start, end = ev.get("startDate", ""), ev.get("endDate", "")
+                if start.startswith(date_str) and end:
+                    confirmed = key == "detailedRecentEvent" or events.get(start, ("", False))[1]
+                    events[start] = (end, confirmed)
+            for start, (end, confirmed) in events.items():
+                candidates.setdefault(start, []).append((ep_id, f"{start[11:16]}-{end[11:16]}", confirmed))
 
         times = {}
         for entries in candidates.values():
@@ -312,7 +292,7 @@ class NHKScraper(BaseScraper):
             time_match = re.search(r'((?:午後|午前)?\d{1,2}:\d{2})', text)
             if time_match:
                 time_str = time_match.group(1)
-                start_time_str = self._convert_to_24h_format(time_str)
+                start_time_str = convert_jp_ampm_to_24h(time_str)
                 try:
                     start_time_dt = datetime.strptime(start_time_str, "%H:%M")
                     time_info = start_time_str
