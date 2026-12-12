@@ -2,11 +2,37 @@ import json
 import re
 import requests
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List
 
 from core.models import Episode
 from scrapers.base import BaseScraper
+
+def build_broadcast_time(disp_time, config_time: str) -> str:
+    """放送時間 "HH:MM-HH:MM" を作る。
+
+    disp_time はJSON内の開始時刻（例: "22:00:00"。無い・nullのこともある）。無ければ設定の時刻を使う。
+    設定に終了時刻があれば、設定の放送枠の長さを開始時刻に足して終了時刻を求める（日付をまたぐ枠にも対応）。
+    """
+    config_time = config_time or ""
+    actual = str(disp_time).strip() if disp_time else ""
+    if not actual:
+        return config_time
+    if "-" in actual:
+        return actual
+    actual = actual[:5]  # "22:00:00" -> "22:00"
+    if "-" not in config_time:
+        return actual
+    try:
+        start_conf, end_conf = config_time.split("-", 1)
+        duration = datetime.strptime(end_conf, "%H:%M") - datetime.strptime(start_conf, "%H:%M")
+        if duration <= timedelta(0):
+            duration += timedelta(days=1)  # 23:30-00:30 のように日付をまたぐ枠
+        end = datetime.strptime(actual, "%H:%M") + duration
+    except ValueError:
+        return f"{actual}-"
+    return f"{actual}-{end.strftime('%H:%M')}"
+
 
 class TVTokyoScraper(BaseScraper):
     def scrape(self, target_date: datetime, global_start: float, current_index: int = 1, total_count: int = 1) -> List[Episode]:
@@ -50,48 +76,31 @@ class TVTokyoScraper(BaseScraper):
                     continue
 
                 for item in items:
-                    raw_date = str(item.get('broadcast_date', ''))
+                    raw_date = str(item.get('broadcast_date') or '')
                     clean_date = raw_date.replace('/', '').replace('-', '')
-                    title = item.get('episode_name', '').strip()
+                    title = (item.get('episode_name') or '').strip()
                     self.logger.debug(f"チェック中: {title} (日付: {raw_date})")
 
-                    if clean_date == target_date_norm:
-                        ep_id = item.get('episode_id')
-                        # JSON内の放送時間を使用 (例: "22:00:00")。無ければ設定ファイルから。
-                        actual_time = item.get('disp_broadcast_time', config_time)
-                        if actual_time and len(actual_time) > 5:
-                            actual_time = actual_time[:5] # "22:00:00" -> "22:00"
-                        
-                        # 終了時間の計算
-                        final_time_str = actual_time
-                        if "-" in config_time and "-" not in actual_time:
-                            try:
-                                start_conf, end_conf = config_time.split("-")
-                                s_dt = datetime.strptime(start_conf, "%H:%M")
-                                e_dt = datetime.strptime(end_conf, "%H:%M")
-                                duration = e_dt - s_dt
-                                actual_s_dt = datetime.strptime(actual_time, "%H:%M")
-                                actual_e_dt = actual_s_dt + duration
-                                final_time_str = f"{actual_time}-{actual_e_dt.strftime('%H:%M')}"
-                            except:
-                                final_time_str = f"{actual_time}-"
-                        elif "-" in actual_time:
-                            final_time_str = actual_time
+                    if clean_date != target_date_norm:
+                        continue
+                    ep_id = item.get('episode_id')
+                    if not ep_id or not title:
+                        continue
 
-                        if not ep_id or not title: continue
-                        
-                        full_url = f"{list_url}/post_{ep_id}"
-                        if full_url in seen_urls: continue
-                        seen_urls.add(full_url)
-                        
-                        self.logger.debug(f"ヒット: {title} ({full_url})")
-                        results.append(Episode(
-                            program_name=name,
-                            channel=channel,
-                            title=title,
-                            url=full_url,
-                            broadcast_time=final_time_str
-                        ))
+                    full_url = f"{list_url}/post_{ep_id}"
+                    if full_url in seen_urls:
+                        continue
+                    seen_urls.add(full_url)
+
+                    final_time_str = build_broadcast_time(item.get('disp_broadcast_time'), config_time)
+                    self.logger.debug(f"ヒット: {title} ({full_url})")
+                    results.append(Episode(
+                        program_name=name,
+                        channel=channel,
+                        title=title,
+                        url=full_url,
+                        broadcast_time=final_time_str
+                    ))
             except Exception as e:
                 self.logger.error(f"TV東京リクエストエラー ({name} - {list_url}): {e}")
                 self.logger.debug(traceback.format_exc())

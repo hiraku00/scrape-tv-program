@@ -17,7 +17,8 @@ def print_help():
   merge    - gatherの結果とxsearchの結果を統合します。
   append   - 収集済みの情報をwatch-list DBへ登録します。
   open     - 取得した情報に含まれるURLをブラウザで一括で開きます。
-  post     - 取得した情報を整理してTwitterに投稿します（プレビュー付き）。
+  post     - 取得した情報を整理してTwitterに投稿します（プレビューを出し、確認してから投稿）。
+             --yes: 確認せずに投稿します。
 """)
 
 def main():
@@ -53,7 +54,7 @@ def main():
     elif command == "open":
         run_open(target_date)
     elif command == "post":
-        run_post(target_date)
+        run_post(target_date, assume_yes="--yes" in options)
     else:
         print(f"エラー: 不明なコマンドです: {command}")
         print_help()

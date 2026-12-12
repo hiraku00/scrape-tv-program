@@ -21,8 +21,8 @@
 python main.py gather [20260507]
 ```
 生成ファイル:
-- `output/YYYYMMDD.txt`: 投稿用ファイル。文字数制限を超える場合は自動で分割されます。
-- `output/YYYYMMDD.raw.txt`: 分割前の生データ。記録や再編集用に使用します。
+- `output/YYYYMMDD.txt`: 投稿用ファイル。文字数制限を超える場合は自動で分割されます。手で編集するのはこのファイルです。
+- `output/YYYYMMDD.raw.txt`: 分割前の生データ（記録用）。`merge` / `append` / `open` / `post` はすべて `.txt` を読み、`.raw.txt` は `.txt` が無いときだけ使います。
 
 `output` 直下には最新日付の出力だけを置きます。`gather` / `merge` の実行後、それより前の日付の `YYYYMMDD.txt` / `.raw.txt` は月別フォルダ（`output/YYMM/`、例: `output/2612/`）へ自動で移します（同じ名前のファイルがあれば上書き）。
 
@@ -40,7 +40,7 @@ python main.py xsearch [20260507]
 - extractorは、このリポジトリと同じ階層の `twitter-html-extractor` を使います。
 - 検索クエリは `英雄の選択 from:NHK_BS1` のように期間を付けずに検索します（`since`/`until` を付けると正しく取れないため）。該当日は、検索結果のポスト本文の日付（`NHK BS1 12/10 ...`）で絞り込みます。コピーされるのは画面に表示されたポストだけなので、古い日付を指定すると結果に含まれないことがあります。
 - エピソードURLは、番組のシリーズページに埋め込まれたエピソード情報と、放送日時→タイトルの順に照合して決めます。終了時刻もここから補います。
-- 取得したHTMLは `output/x/YYMM/YYYYMMDD_<番組キー>.html`、結果は `output/x/YYMM/YYYYMMDD.x.json` に、月別フォルダへ直接保存します（手で移す必要はありません）。`--from-html` を付けると、X検索をせずに保存済みのHTMLを解析し直します。
+- 取得したHTMLは `output/x/YYMM/YYYYMMDD_<番組キー>.html`（容量が大きいためgitでは管理しません）、結果は `output/x/YYMM/YYYYMMDD.x.json` に、月別フォルダへ直接保存します（手で移す必要はありません）。`--from-html` を付けると、X検索をせずに保存済みのHTMLを解析し直します。
 - シリーズページに無い古い回の再放送などはURLを特定できません。その場合は最後に、見つからなかった番組を1件ずつ、Google検索URL（クエリ `"番組名" "タイトル" "NHK ONE"` を埋め込んだもの）とともに表示し、入力待ちになります。検索して見つけた正しいエピソードURLを入力すると `.x.json` に保存されます。Enterだけで飛ばした番組は、`.x.json` の `url` がGoogle検索URLのまま残り、次にxsearchを実行したときにもう一度聞かれます（入力済みのURLは再実行しても残ります）。
 
 ### 3. gatherとxsearchの結果の統合
@@ -49,11 +49,11 @@ python main.py xsearch [20260507]
 python main.py merge [20260507]
 ```
 
-`output/YYYYMMDD.raw.txt`（無ければ `.txt`、月別アーカイブも参照）と `output/x/YYMM/YYYYMMDD.x.json` を統合して、`.txt` / `.raw.txt` を作り直します。同じ回（同じURL、または同じ番組名・タイトル・開始時刻）はX側を残します。X側でURLを特定できなかった回は、gather側（手で入れたものを含む）のURLを引き継ぎます。何度実行しても結果は同じです。
+`output/YYYYMMDD.txt`（無ければ `.raw.txt`、月別アーカイブも参照）と `output/x/YYMM/YYYYMMDD.x.json` を統合して、`.txt` / `.raw.txt` を作り直します。同じ回（同じURL、または同じ番組名・タイトル・開始時刻）はX側を残します。X側でURLを特定できなかった回は、gather側（手で入れたものを含む）のURLを引き継ぎます。何度実行しても結果は同じです。
 
 ### 4. watch-list DBへの登録
 
-`gather` の結果を確認・編集した後、以下を実行するとwatch-listのDBへ登録します。`raw.txt` がある場合は、分割前の内容を使います。`output/YYYYMMDD.*` がない場合は、`output/YYMM/YYYYMMDD.*` の月別アーカイブも参照します。
+`gather` の結果を確認・編集した後、以下を実行するとwatch-listのDBへ登録します。手で編集した `.txt` の内容を使います（分割済みでも問題ありません）。`output/YYYYMMDD.*` がない場合は、`output/YYMM/YYYYMMDD.*` の月別アーカイブも参照します。
 
 事前に`.env`またはシェルの環境変数へwatch-list APIの接続情報を設定してください。
 
@@ -75,7 +75,7 @@ python main.py append [20260507]
 
 ### 5. URLの確認
 取得したURLに間違いがないか、ブラウザで一括確認できます。
-（日付省略時は前日）
+（日付省略時は前日。月別フォルダに移した日付も開けます）
 ```bash
 python main.py open [20260507]
 ```
@@ -83,7 +83,7 @@ python main.py open [20260507]
 ### 6. Twitterへの投稿
 `YYYYMMDD.txt` の内容を読み込み、自動で分割して投稿します。
 （日付省略時は前日）
-実行時にコンソール上で**投稿内容のプレビュー**が表示されます。
+実行時にコンソール上で**投稿内容のプレビュー**が表示され、`y` を入力したときだけ投稿します。確認せずに投稿するには `--yes` を付けます（対話できない環境では `--yes` が無いと投稿しません）。
 ```bash
 python main.py post [20260507]
 ```

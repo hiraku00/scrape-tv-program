@@ -23,7 +23,7 @@ def archive_old_outputs() -> List[Path]:
     """output直下には最新日付の出力だけを残し、それより前の日付のファイルを月別フォルダ（output/YYMM）へ移す。
 
     同じ名前のファイルが月別フォルダにあれば上書きする。直下に .raw.txt が無い日付は、
-    月別フォルダに残っている古い .raw.txt を消す（新しい .txt より古い .raw.txt が優先して読まれないように）。
+    月別フォルダに残っている古い .raw.txt を消す（新しい .txt と食い違う古い .raw.txt を残さないように）。
     戻り値: 移したファイルの移動先
     """
     by_date: dict[str, List[Path]] = {}
@@ -57,9 +57,13 @@ def x_dir(target_date_str: str) -> Path:
 
 
 def resolve_output_file(target_date_str: str) -> Optional[Path]:
-    """対象日の出力ファイルを、直下と月別アーカイブから探す（分割前のraw.txtを優先）。"""
+    """対象日の出力ファイルを、直下と月別アーカイブから探す。
+
+    手で編集するのは .txt なので .txt を優先する（.raw.txt は .txt が無いときだけ使う）。
+    分割済みの .txt も parse_output でそのまま読める。
+    """
     for base in (OUTPUT_DIR, archive_dir(target_date_str)):
-        for suffix in (".raw.txt", ".txt"):
+        for suffix in (".txt", ".raw.txt"):
             candidate = base / f"{target_date_str}{suffix}"
             if candidate.exists():
                 return candidate

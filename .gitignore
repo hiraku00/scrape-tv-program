@@ -28,3 +28,5 @@ output/bk*
 
 # Editor settings
 .vscode/
+# xsearchで取得したXのHTML（1ファイル約1MB。--from-html での再解析用にローカルにだけ残す）
+output/x/**/*.html

@@ -1,10 +1,11 @@
 import os
+import sys
 import time
 import tweepy
 from dataclasses import dataclass
-from pathlib import Path
 from datetime import datetime, timezone
 from core.logger import setup_logger
+from core.output import resolve_output_file
 from core.utils import TWEET_MAX_LENGTH, build_header, count_tweet_length, split_program_block
 from dotenv import load_dotenv
 
@@ -130,7 +131,21 @@ def post_tweet_with_retry(client, text, in_reply_to_tweet_id, logger, state: Rat
     return None
 
 
-def run_post(target_date_str: str):
+def confirm_post(count: int, assume_yes: bool = False) -> bool:
+    """投稿してよいかを確認する。--yes 指定時は確認しない。対話できない場合は投稿しない。"""
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        print("対話できない環境のため投稿を中止しました（確認なしで投稿するには --yes を付けてください）。")
+        return False
+    try:
+        answer = input(f"\n上記 {count} 件を投稿しますか？ [y/N]: ")
+    except EOFError:
+        return False
+    return answer.strip().lower() in ("y", "yes")
+
+
+def run_post(target_date_str: str, assume_yes: bool = False):
     logger = setup_logger("post")
     load_dotenv()
     
@@ -145,12 +160,13 @@ def run_post(target_date_str: str):
         return
 
     # ファイルの読み込み（gather後に手編集された内容もそのまま反映する）
-    out_dir = Path(__file__).parent.parent / "output"
-    main_file = out_dir / f"{target_date_str}.txt"
+    # 直下に無ければ月別フォルダ（output/YYMM）も探す
+    main_file = resolve_output_file(target_date_str)
 
-    if not main_file.exists():
-        logger.error(f"投稿対象のファイルが見つかりません: {main_file}")
+    if main_file is None:
+        logger.error(f"投稿対象のファイルが見つかりません: output/{target_date_str}.txt（月別フォルダも確認済み）")
         return
+    logger.info(f"投稿対象: {main_file.name}")
 
     with open(main_file, "r", encoding="utf-8") as f:
         content = f.read().strip()
@@ -192,7 +208,11 @@ def run_post(target_date_str: str):
     logger.info(f"=== 投稿プレビュー (全 {len(tweets)} 件) ===")
     for i, t in enumerate(tweets, 1):
         print(f"\n--- ツイート {i} ---\n{t}\n" + "-"*20)
-    
+
+    if not confirm_post(len(tweets), assume_yes):
+        logger.info("投稿を中止しました。")
+        return
+
     # 投稿実行
     try:
         client = tweepy.Client(
