@@ -1,28 +1,23 @@
 """xsearch: X(@NHK_BS1)の告知ポストから、対象日のNHK BSの番組とエピソードURLを取り出す。
 
-X検索とHTMLの取得は twitter-html-extractor のGUI操作（検索欄への入力とCopy HTML拡張のボタン押下）を使う。
+X検索とHTMLの取得は core/browser.py のGUI操作（検索欄への入力とCopy HTML拡張のボタン押下）で行う。
 """
 
-import importlib
 import json
-import os
 import re
 import sys
-import time
 from datetime import datetime
 from pathlib import Path
 
 import requests
-from dotenv import load_dotenv
 
+from core.browser import fetch_search_html, resolve_positions
 from core.config import load_config
 from core.logger import setup_logger
 from core.output import OUTPUT_DIR, x_dir, x_json_path
 from scrapers.base import BaseScraper
 from scrapers.nhk_one import extract_episodes
 from scrapers.x_nhkbs1 import is_search_url, parse_timeline_html, parse_tweet, to_x_episode
-
-DEFAULT_EXTRACTOR_DIR = Path(__file__).resolve().parents[2] / "twitter-html-extractor"
 
 
 def run_xsearch(target_date_str: str, from_html: bool = False):
@@ -33,7 +28,7 @@ def run_xsearch(target_date_str: str, from_html: bool = False):
 
     logger.info(f"=== X検索開始 ({target_date_str}) ===")
 
-    # 1. extractorの all と同じく、キーワードごとに「検索 → HTMLコピー → 保存 → 抽出」を終えてから次の検索に進む
+    # 1. キーワードごとに「検索 → HTMLコピー → 保存 → 抽出」を終えてから次の検索に進む
     if from_html:
         get_html = _saved_html_getter(target_date_str, logger)
     else:
@@ -102,13 +97,8 @@ def _save_x_json(out_path: Path, target_date: datetime, results: list):
 
 
 def _search_html_getter(target_date_str: str, conf: dict, logger):
-    """twitter-html-extractorのGUI操作で、番組1つ分のX検索とHTMLのコピー・保存を行う関数を返す。"""
-    gui = _import_extractor_gui(logger)
-    if gui is None:
-        return None
-
-    # 座標の確認から検索・コピーまで、extractor（main.py の all / create_twitter_html_all.main）と同じ手順・待ち時間で行う
-    search_box, extension_button = _get_positions(gui)
+    """番組1つ分のX検索とHTMLの保存をGUI操作で行う関数を返す。"""
+    positions = resolve_positions()
     x_dir(target_date_str).mkdir(parents=True, exist_ok=True)
 
     def get_html(program: dict):
@@ -116,17 +106,7 @@ def _search_html_getter(target_date_str: str, conf: dict, logger):
         query = f"{program['keyword']} from:{conf['user']}"
         logger.info(f"X検索: {query}")
 
-        print("\n=== 自動化開始 ===")
-        time.sleep(gui.config.WAIT_SECONDS["before_automation_start"])
-
-        print("Twitterの検索を実行中...")
-        gui.navigate_to_twitter_search(query, search_box)
-
-        print("ページの読み込みを待機中...")
-        time.sleep(gui.config.WAIT_SECONDS["initial_page_load"])
-
-        print("HTMLをコピー中...")
-        html = gui.copy_html_with_extension(extension_button)
+        html = fetch_search_html(query, positions)
         if not html:
             logger.error(f"HTMLの取得に失敗しました: {program['name']}")
             return None
@@ -137,24 +117,6 @@ def _search_html_getter(target_date_str: str, conf: dict, logger):
         return html
 
     return get_html
-
-
-def _get_positions(gui):
-    """extractorと同じく、保存済みの座標を使うか確認し、使わない場合は取り直す。"""
-    positions = gui.load_positions()
-    has_saved_positions = all(
-        "x" in positions.get(name, {}) and "y" in positions.get(name, {})
-        for name in ("search_box", "extension_button")
-    )
-    use_saved = False
-    if has_saved_positions:
-        if sys.stdin.isatty():
-            use_saved = input("保存された位置を使用しますか？ [Y/n]: ").strip().lower() not in ("n", "no")
-        else:
-            use_saved = True
-    search_box = gui.get_position("検索ボックスの位置(✗ボタンの位置)にマウスを移動してください", "search_box", use_saved=use_saved)
-    extension_button = gui.get_position("ブラウザ拡張ボタンの位置にマウスを移動してください", "extension_button", use_saved=use_saved)
-    return search_box, extension_button
 
 
 def _saved_html_getter(target_date_str: str, logger):
@@ -175,22 +137,6 @@ def _saved_html_getter(target_date_str: str, logger):
 
 def _html_path(target_date_str: str, key: str) -> Path:
     return x_dir(target_date_str) / f"{target_date_str}_{key}.html"
-
-
-def _import_extractor_gui(logger):
-    """twitter-html-extractor の src/create_twitter_html_all.py を読み込む。"""
-    load_dotenv()
-    extractor_dir = Path(os.getenv("TWITTER_EXTRACTOR_DIR") or DEFAULT_EXTRACTOR_DIR).expanduser()
-    if not (extractor_dir / "src" / "create_twitter_html_all.py").exists():
-        logger.error(f"twitter-html-extractorが見つかりません: {extractor_dir}（.envのTWITTER_EXTRACTOR_DIRで指定してください）")
-        return None
-    if str(extractor_dir) not in sys.path:
-        sys.path.insert(0, str(extractor_dir))
-    try:
-        return importlib.import_module("src.create_twitter_html_all")
-    except Exception as e:
-        logger.error(f"twitter-html-extractorの読み込みに失敗しました: {e}")
-        return None
 
 
 def _fetch_series_episodes(series_url: str, logger) -> list:

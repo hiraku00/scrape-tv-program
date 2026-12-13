@@ -36,8 +36,8 @@ NHKの番組は、初回放送に加えて再放送（アンコール）も収�
 python main.py xsearch [20260507]
 ```
 
-- twitter-html-extractor のGUI操作で、`config/programs.json` の `xsearch` に定義した3つのキーワードでXを検索します。座標の確認（`保存された位置を使用しますか？`）、検索欄のクリアと入力、待ち時間、HTMLのコピーまで、extractorと同じ関数・同じ設定（extractorの `data/config/positions.json` と `config.py` の `WAIT_SECONDS`）を使います。
-- extractorは、このリポジトリと同じ階層の `twitter-html-extractor` を使います。
+- ブラウザのGUI操作（`core/browser.py`、macOS）で、`config/programs.json` の `xsearch` に定義した3つのキーワードでXを検索します。事前に、ChromeなどでXの検索画面を開き、ページのHTMLをクリップボードにコピーする拡張機能（Copy HTML）を使えるようにしておきます。
+- 初回は、検索欄の×ボタンと拡張ボタンの位置にマウスを置いて座標を登録します。座標は `config/positions.json`（gitでは管理しません）に保存され、次回からは `保存された位置を使用しますか？` と確認します。待ち時間は `core/browser.py` の `WAIT_SECONDS` で調整します。
 - 検索クエリは `英雄の選択 from:NHK_BS1` のように期間を付けずに検索します（`since`/`until` を付けると正しく取れないため）。該当日は、検索結果のポスト本文の日付（`NHK BS1 12/10 ...`）で絞り込みます。コピーされるのは画面に表示されたポストだけなので、古い日付を指定すると結果に含まれないことがあります。
 - エピソードURLは、番組のシリーズページに埋め込まれたエピソード情報と、放送日時→タイトルの順に照合して決めます。終了時刻もここから補います。
 - 取得したHTMLは `output/x/YYMM/YYYYMMDD_<番組キー>.html`（容量が大きいためgitでは管理しません）、結果は `output/x/YYMM/YYYYMMDD.x.json` に、月別フォルダへ直接保存します（手で移す必要はありません）。`--from-html` を付けると、X検索をせずに保存済みのHTMLを解析し直します。

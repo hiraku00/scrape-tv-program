@@ -61,8 +61,8 @@ python main.py append   [YYYYMMDD]   # 既存。変更なし
 
 ### 1-1. X検索とタイムラインの取得
 
-- twitter-html-extractor と同じ方法を使う。検索欄に入力し、Copy HTML拡張のボタンを押してタイムラインのHTMLを取得する。全文は「さらに表示」の詳細ページから取る。
-- 実装はextractorの処理（`src/create_twitter_html_all.py` / `src/extract_tweets_from_html.py`）を呼び出して使い回す。マウス位置の設定（`positions.json`）もextractorのものを使う。extractorの場所は `.env` の `TWITTER_EXTRACTOR_DIR` で指定する。
+- ブラウザのGUI操作を使う。検索欄に入力し、Copy HTML拡張のボタンを押してタイムラインのHTMLを取得する。
+- 実装はこのリポジトリの `core/browser.py`（画面操作）と `scrapers/x_nhkbs1.py`（解析）で完結させ、他のプロジェクトのコードや設定は参照しない。マウス位置は `config/positions.json` に保存する。
 - 検索クエリに期間（since/until）は付けない。該当日は検索結果のポスト本文の日付で絞り込む。
 - 取得したHTMLは `output/x/YYMM/YYYYMMDD_<番組キー>.html` に保存する（解析ルールの見直しや再実行用）。
 
