@@ -218,6 +218,32 @@ class NHKScraper(BaseScraper):
                 times[ep_id] = time_info
         return times
 
+    @staticmethod
+    def _is_announcement(a_tag) -> bool:
+        # 一覧の項目は<p>で組まれ、「トピックス」欄などのお知らせリンクは文言だけでできている
+        # (例: "再放送決定！総合 １２月１２日（土）１５時０５分～ …")
+        return not a_tag.find("p") and "初回放送日" not in a_tag.get_text()
+
+    def _fetch_announced_episode(self, name: str, url: str, channel: str, target_date: datetime) -> Episode | None:
+        # お知らせリンクの文言からはタイトルも時刻も決められないため、詳細ページから取る。
+        # 対象日に放送が無ければ(別の日の告知など)None。
+        try:
+            resp = requests.get(url, headers=self.HEADERS, timeout=self.TIMEOUT)
+            resp.raise_for_status()
+        except Exception as e:
+            self.logger.warning(f"NHK詳細ページ取得失敗 ({name}): {url} {e}")
+            return None
+
+        ep_id = url.rstrip("/").rsplit("/", 1)[-1]
+        time_info = self._extract_event_times(resp.text, target_date).get(ep_id)
+        if not time_info:
+            return None
+        prog_name, title = self._extract_title_from_detail(BeautifulSoup(resp.text, "html.parser"), name)
+        if not title.strip():
+            self.logger.warning(f"NHKタイトル抽出失敗 ({name}): {url}")
+            title = "(タイトル未取得)"
+        return Episode(program_name=prog_name, channel=channel, title=title, url=url, broadcast_time=time_info)
+
     def _fetch_program(self, name: str, url: str, channel: str, target_date: datetime) -> List[Episode]:
         try:
             resp = requests.get(url, headers=self.HEADERS, timeout=self.TIMEOUT)
@@ -232,18 +258,11 @@ class NHKScraper(BaseScraper):
         seen_urls = set()
         seen_ep_ids = set()
 
-        for a_tag in soup.find_all("a", href=True):
+        # お知らせリンクは後回しにし、同じ回が一覧の項目にもあればそちらを使う
+        for a_tag in sorted(soup.find_all("a", href=True), key=self._is_announcement):
             text = a_tag.get_text(" ", strip=True)
             href = a_tag["href"]
             if "/ep/" not in href or href in seen_urls:
-                continue
-
-            # NHKページ内の「次回予告」的なプロモーションリンクを除外する
-            # (例: "👉次回はM月D日放送「〇〇」です")
-            # これらは実際のエピソード一覧項目と同じURLを指すが、DOM上で
-            # 一覧項目より先に出現するため、正しく処理しないと seen_urls による
-            # 重複排除で本来のエピソード情報がスキップされてしまう。
-            if "次回は" in text and "初回放送日" not in text:
                 continue
 
             full_url = href if href.startswith("http") else "https://www.web.nhk" + href
@@ -264,16 +283,21 @@ class NHKScraper(BaseScraper):
             elif not rerun_time or ep_id in seen_ep_ids:
                 continue
 
+            if self._is_announcement(a_tag):
+                if ep_id in seen_ep_ids:
+                    continue
+                seen_urls.add(href)
+                episode = self._fetch_announced_episode(name, full_url, channel, target_date)
+                if episode:
+                    seen_ep_ids.add(ep_id)
+                    results.append(episode)
+                continue
+
             # タイトルと動的番組名の抽出
             prog_name_detected, title_candidate = self._extract_title_from_anchor(a_tag, name)
             if not title_candidate:
                 title_candidate = text
-                # プロモーションリンク (例: "👉10月1日(木)にアンコール放送「〇〇」決定！")
-                # は日付以降を削るとタイトルが消えるため、「」内をタイトルとして採用する
-                m_promo = re.search(r"放送「(.+?)」", text)
-                if m_promo and "初回放送日" not in text:
-                    title_candidate = m_promo.group(1)
-                elif "初回放送日" in text:
+                if "初回放送日" in text:
                     title_candidate = text.split("初回放送日")[0]
 
                 # ノイズ除去

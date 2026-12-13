@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from datetime import datetime
@@ -41,6 +42,31 @@ class NHKTitleTest(unittest.TestCase):
     def test_detail_page_title(self):
         soup = BeautifulSoup('<meta property="og:title" content="回のタイトル - 番組！ - NHK">', "html.parser")
         self.assertEqual(self.scraper._extract_title_from_detail(soup, "番組!"), ("番組！", "回のタイトル"))
+
+
+class NHKAnnouncementLinkTest(unittest.TestCase):
+    """「トピックス」欄の告知リンクは、文言ではなく詳細ページからタイトルと時刻を取る。"""
+
+    SERIES = ('<a href="/tv/x/ep/AAA">再放送決定！総合 １２月１２日（土）１５時０５分～ 前編後編</a>'
+              '<a href="/tv/x/ep/BBB">👉次回は12月12日放送「後編」です</a>'
+              '<a href="/tv/x/ep/BBB"><p>番組 後編</p><p>12月12日 午後4:00 30分</p></a>')
+
+    def fetch(self, detail_start):
+        event = {"id": "AAA", "detailedRecentEvent": {
+            "startDate": f"{detail_start}T15:05:00+09:00", "endDate": f"{detail_start}T15:54:00+09:00"}}
+        chunk = json.dumps("1:" + json.dumps(event))
+        detail = ('<meta property="og:title" content="前編 | 番組 | NHK">'
+                  f"<script>self.__next_f.push([1,{chunk}])</script>")
+        pages = {"https://series": self.SERIES, "https://www.web.nhk/tv/x/ep/AAA": detail}
+        with mock.patch("scrapers.nhk.requests.get", side_effect=lambda url, **_: mock.Mock(text=pages[url])):
+            eps = NHKScraper([])._fetch_program("番組", "https://series", "NHK総合", datetime(2026, 12, 12))
+        return [(e.url[-3:], e.title, e.broadcast_time) for e in eps]
+
+    def test_uses_detail_page(self):
+        self.assertEqual(self.fetch("2026-12-12"), [("BBB", "後編", "16:00-16:30"), ("AAA", "前編", "15:05-15:54")])
+
+    def test_drops_announcement_without_broadcast_on_target_date(self):
+        self.assertEqual(self.fetch("2026-12-05"), [("BBB", "後編", "16:00-16:30")])
 
 
 class SplitProgramBlockTest(unittest.TestCase):
