@@ -15,7 +15,7 @@ COMMANDS = {
                lambda args: run_gather(args.date), []),
     "xsearch": ("X(@NHK_BS1)の告知ポストから英雄たちの選択などの放送回を取得します。",
                 lambda args: run_xsearch(args.date, from_html=args.from_html),
-                [("--from-html", "X検索をせず、保存済みのHTMLを解析し直します。")]),
+                [("--from-html", "X検索をせず、残っているHTML（解析できなかった番組の分）を解析し直します。")]),
     "merge": ("gatherの結果とxsearchの結果を統合します。",
               lambda args: run_merge(args.date), []),
     "append": ("収集済みの情報をwatch-list DBへ登録します。",

@@ -17,7 +17,14 @@ from core.logger import setup_logger
 from core.output import OUTPUT_DIR, x_dir, x_json_path
 from scrapers.base import BaseScraper
 from scrapers.nhk_one import extract_episodes
-from scrapers.x_nhkbs1 import is_search_url, parse_timeline_html, parse_tweet, to_x_episode
+from scrapers.x_nhkbs1 import (
+    RERUN_SUFFIX,
+    XEpisode,
+    is_search_url,
+    parse_timeline_html,
+    parse_tweet,
+    to_x_episode,
+)
 
 
 def run_xsearch(target_date_str: str, from_html: bool = False):
@@ -38,6 +45,7 @@ def run_xsearch(target_date_str: str, from_html: bool = False):
 
     candidates = []
     seen_tweets = set()
+    parsed = []  # ポストを読めた番組（HTMLは不要になる）
     for program in programs:
         html = get_html(program)
         if not html:
@@ -45,6 +53,8 @@ def run_xsearch(target_date_str: str, from_html: bool = False):
         # 2. 告知ポストを解析し、対象日の放送だけを残す
         tweets = parse_timeline_html(html)
         logger.info(f"{program['name']}: ポスト{len(tweets)}件")
+        if tweets:
+            parsed.append(program)
         for tweet in tweets:
             if tweet.url in seen_tweets:
                 continue
@@ -68,11 +78,22 @@ def run_xsearch(target_date_str: str, from_html: bool = False):
             series_cache[series_url] = _fetch_series_episodes(series_url, logger)
         results.append(to_x_episode(candidate, conf["channel"], series_cache[series_url]))
 
-    # 4. 保存（前回の結果に手で入れたURLは残す）
+    # 4. 保存（今回読めなかった番組の結果と、手で入れたURLは前回から残す）
     out_path = x_json_path(target_date_str)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    _keep_manual_urls(results, out_path)
+    previous = _load_previous(out_path)
+    results += _carry_over(previous, [p for p in programs if p not in parsed])
+    results.sort(key=lambda r: r.broadcast_time)
+    _keep_manual_urls(results, previous)
     _save_x_json(out_path, target_date, results)
+
+    # 解析できた番組のHTMLは消し、ポストを読めなかった番組の分だけ原因調査用に残す
+    for program in programs:
+        path = _html_path(target_date_str, program["key"])
+        if program in parsed:
+            path.unlink(missing_ok=True)
+        elif path.exists():
+            logger.warning(f"ポストを読めなかったためHTMLを残します: {path.relative_to(OUTPUT_DIR.parent)}")
 
     for r in results:
         url = "（URL未特定）" if is_search_url(r.url) else r.url
@@ -122,13 +143,13 @@ def _search_html_getter(target_date_str: str, conf: dict, logger):
 def _saved_html_getter(target_date_str: str, logger):
     """保存済みのHTMLを読む関数を返す（--from-html）。"""
     if not list(x_dir(target_date_str).glob(f"{target_date_str}_*.html")):
-        logger.error("保存済みのHTMLが1件もありません。--from-html を付けずに実行してください。")
+        logger.error("保存済みのHTMLがありません（解析できた番組のHTMLは削除されます）。--from-html を付けずに実行してください。")
         return None
 
     def get_html(program: dict):
         path = _html_path(target_date_str, program["key"])
         if not path.exists():
-            logger.warning(f"保存済みのHTMLがありません: {path.relative_to(OUTPUT_DIR.parent)}")
+            logger.info(f"保存済みのHTMLがありません: {path.relative_to(OUTPUT_DIR.parent)}")
             return None
         return path.read_text(encoding="utf-8")
 
@@ -149,14 +170,24 @@ def _fetch_series_episodes(series_url: str, logger) -> list:
     return extract_episodes(resp.text)
 
 
-def _keep_manual_urls(results: list, out_path: Path):
-    """URLを特定できなかった回は、前回のx.jsonに手で入れたURLを引き継ぐ。"""
+def _load_previous(out_path: Path) -> list:
+    """前回のx.jsonの番組を返す。"""
     if not out_path.exists():
-        return
+        return []
     try:
-        previous = json.loads(out_path.read_text(encoding="utf-8")).get("episodes", [])
+        return json.loads(out_path.read_text(encoding="utf-8")).get("episodes", [])
     except ValueError:
-        return
+        return []
+
+
+def _carry_over(previous: list, programs: list) -> list:
+    """指定した番組の前回の結果を返す。"""
+    names = {p["name"] for p in programs}
+    return [XEpisode(**e) for e in previous if e["program_name"].removesuffix(RERUN_SUFFIX) in names]
+
+
+def _keep_manual_urls(results: list, previous: list):
+    """URLを特定できなかった回は、前回のx.jsonに手で入れたURLを引き継ぐ。"""
     manual = {
         p.get("tweet_url"): p.get("url")
         for p in previous
