@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-14",
+  "episodes": [
+    {
+      "program_name": "アナザーストーリーズ",
+      "channel": "NHK BS",
+      "title": "「スーパーカー狂想曲」",
+      "url": "https://www.web.nhk/tv/an/anotherstories/pl/series-tep-VWRZ1WWNYP/ep/PQHL1W6BDS",
+      "broadcast_time": "11:00-11:45",
+      "tweet_url": "https://x.com/NHK_BS1/status/2132293856544878627",
+      "search_query": ""
+    },
+    {
+      "program_name": "英雄たちの選択",
+      "channel": "NHK BS",
+      "title": "知られざる“日本国王”～南朝のプリンス　懐良親王～",
+      "url": "https://www.web.nhk/tv/an/heroes/pl/series-tep-2QVXZQV7NM/ep/D8GCRIZ58H",
+      "broadcast_time": "21:00-21:59",
+      "tweet_url": "https://x.com/NHK_BS1/status/2132444851224691033",
+      "search_query": ""
+    }
+  ]
+}
