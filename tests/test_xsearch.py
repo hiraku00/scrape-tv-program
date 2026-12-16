@@ -50,7 +50,24 @@ def _tweet(text, iso="2026-12-09T12:00:00+09:00"):
     return Tweet(text=text, url="https://x.com/NHK_BS1/status/9", posted_at=datetime.fromisoformat(iso))
 
 
+# data-testid がないHTML（2026-12以降）
+TIMELINE_NO_TESTID = """<html><body>
+<article role="none">
+  <a href="/NHK_BS1">NHK BS</a>
+  <a id="_r_1_-time" href="/NHK_BS1/status/2132833662542737708">18時間</a>
+  <div dir="auto" lang="ja"><span id="_r_1_-text"><span>NHK BS1 12/15 22:45 </span><span>世界のドキュメンタリー</span><span>「バグボーイ」 </span><span><a href="/hashtag/nhkbs1">#nhkbs1</a></span></span></div>
+</article>
+</body></html>"""
+
+
 class ParseTimelineTest(unittest.TestCase):
+    def test_reads_html_without_testid(self):
+        [tweet] = parse_timeline_html(TIMELINE_NO_TESTID)
+        self.assertEqual(tweet.url, "https://x.com/NHK_BS1/status/2132833662542737708")
+        self.assertEqual(tweet.posted_at.strftime("%Y-%m-%d"), "2026-12-15")
+        self.assertIn("世界のドキュメンタリー「バグボーイ」", tweet.text)
+        self.assertFalse(tweet.has_show_more)
+
     def test_extracts_text_url_and_jst_time(self):
         tweets = parse_timeline_html(TIMELINE)
         self.assertEqual(len(tweets), 2)  # 同じstatusは1件にまとめる
