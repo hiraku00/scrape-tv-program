@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-16",
+  "episodes": [
+    {
+      "program_name": "世界のドキュメンタリー　選",
+      "channel": "NHK BS",
+      "title": "「最後の秘密　スピルバーグ　映画と人生」",
+      "url": "https://www.web.nhk/tv/an/wdoc/pl/series-tep-WV2GPJ1YY9/ep/JV3KN7861Y",
+      "broadcast_time": "11:00",
+      "tweet_url": "https://x.com/NHK_BS1/status/2133018631542067440",
+      "search_query": ""
+    },
+    {
+      "program_name": "英雄たちの選択",
+      "channel": "NHK BS",
+      "title": "シリーズ　島の歴史旅　種子島〜戦国を変えたイノベーション〜",
+      "url": "https://www.web.nhk/tv/an/heroes/pl/series-tep-2QVXZQV7NM/ep/77V4NJ7N93",
+      "broadcast_time": "17:00",
+      "tweet_url": "https://x.com/NHK_BS1/status/2133109230148485145",
+      "search_query": ""
+    },
+    {
+      "program_name": "アナザーストーリーズ",
+      "channel": "NHK BS",
+      "title": "「武漢が封鎖された日」前代未聞の日本人救出作戦",
+      "url": "https://www.web.nhk/tv/an/anotherstories/pl/series-tep-VWRZ1WWNYP/ep/FY8WMN5UJS",
+      "broadcast_time": "21:00-21:45",
+      "tweet_url": "https://x.com/NHK_BS1/status/2133169628272906603",
+      "search_query": ""
+    },
+    {
+      "program_name": "世界のドキュメンタリー",
+      "channel": "NHK BS",
+      "title": "英仏海峡　移民３１人はなぜ救えなかったのか",
+      "url": "https://www.web.nhk/tv/an/wdoc/pl/series-tep-WV2GPJ1YY9/ep/IDBFUKGNLU",
+      "broadcast_time": "22:45-23:32",
+      "tweet_url": "https://x.com/NHK_BS1/status/2133196050379026884",
+      "search_query": ""
+    }
+  ]
+}
