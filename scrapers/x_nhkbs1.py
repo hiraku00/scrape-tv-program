@@ -143,7 +143,7 @@ def parse_tweet(tweet: Tweet, programs: List[dict], fallback_year: int) -> Optio
         names = [program["name"]] + program.get("aliases", [])
         for name in names:
             pm = re.match(
-                rf"^(?:ＢＳ|BS)?\s*{re.escape(name)}\s*(選(?=[\s「『▽]|$))?(.*)$",
+                rf"^(?:ＢＳ|BS)?\s*{re.escape(name)}\s*(選(?![択挙]))?(.*)$",
                 body,
                 re.S,
             )

@@ -103,6 +103,9 @@ class ParseTweetTest(unittest.TestCase):
                    "英雄たちの選択", True, "シリーズ　島の歴史旅　種子島〜戦国を変えたイノベーション〜")
 
     def test_suffix_after_bracket_is_kept(self):
+        self.check("NHK BS1 12/17 10:40 世界のドキュメンタリー選ヘル・ジャンパーウクライナ国際救出ボランティア #nhkbs1",
+                   "世界のドキュメンタリー", True, "ヘル・ジャンパーウクライナ国際救出ボランティア",
+                   start="10:40", air=date(2026, 12, 17))
         self.check("NHK BS1 12/09 10:40 世界のドキュメンタリー　選「戦時のホワイトハウス　中枢の内幕」後編 #nhkbs1",
                    "世界のドキュメンタリー", True, "「戦時のホワイトハウス　中枢の内幕」後編", start="10:40")
 
