@@ -29,11 +29,18 @@ COMMANDS = {
 
 
 def _date_arg(value: str) -> str:
+    """日付引数を YYYYMMDD に正規化する。YYMMDD（6桁）は 20YYMMDD として扱う。
+
+    strptime("%Y%m%d") は "261216" を 2612年1月6日と誤解釈して通してしまうため、桁数を先に検証する。
+    """
+    normalized = f"20{value}" if len(value) == 6 else value
     try:
-        datetime.strptime(value, "%Y%m%d")
+        if len(normalized) != 8 or not normalized.isdigit():
+            raise ValueError(value)
+        datetime.strptime(normalized, "%Y%m%d")
     except ValueError:
-        raise argparse.ArgumentTypeError(f"日付の形式が正しくありません: {value} (例: 20260501)")
-    return value
+        raise argparse.ArgumentTypeError(f"日付の形式が正しくありません: {value} (例: 20260501 または 260501)")
+    return normalized
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", metavar="コマンド")
     for name, (help_text, run, flags) in COMMANDS.items():
         sub = subparsers.add_parser(name, help=help_text, description=help_text)
-        sub.add_argument("date", nargs="?", type=_date_arg, help="日付 YYYYMMDD（省略時は前日）")
+        sub.add_argument("date", nargs="?", type=_date_arg, help="日付 YYYYMMDD（YYMMDDも可。省略時は前日）")
         for flag, flag_help in flags:
             sub.add_argument(flag, action="store_true", help=flag_help)
         sub.set_defaults(run=run)
