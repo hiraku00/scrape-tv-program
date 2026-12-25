@@ -229,7 +229,7 @@ def build_search_query(program_name: str, title: str) -> str:
     """NHK ONEで見つからなかった回を、手でGoogle検索するためのクエリ。"""
     clean_title = re.sub(r"[「」『』]", " ", title).replace("　", " ")
     clean_title = re.sub(r"\s+", " ", clean_title).strip()
-    return f'"{program_name}" "{clean_title}" "NHK ONE"'
+    return f"NHK ONE {program_name} {clean_title}".strip()
 
 
 GOOGLE_SEARCH_URL = "https://www.google.com/search?q="

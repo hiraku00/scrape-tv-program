@@ -152,7 +152,7 @@ class FindEpisodeTest(unittest.TestCase):
         self.assertEqual(x.program_name, "英雄たちの選択　選")
         self.assertEqual(x.broadcast_time, "20:00")
         self.assertEqual(x.search_query,
-                         '"英雄たちの選択" "シリーズ 島の歴史旅 種子島〜戦国を変えたイノベーション〜" "NHK ONE"')
+                         "NHK ONE 英雄たちの選択 シリーズ 島の歴史旅 種子島〜戦国を変えたイノベーション〜")
 
     def test_title_wins_over_stale_time_slot(self):
         # 12/09 21:00 の枠に別の回の予定が残っていても、タイトルが一致する回を選ぶ
@@ -172,14 +172,14 @@ class FindEpisodeTest(unittest.TestCase):
         query = build_search_query("世界のドキュメンタリー", "「北の女と南の男　韓国　脱北者“結婚のリアル”」")
         self.assertEqual(
             build_search_url(query),
-            "https://www.google.com/search?q=%22%E4%B8%96%E7%95%8C%E3%81%AE%E3%83%89%E3%82%AD%E3%83%A5%E3%83%A1%E3%83%B3%E3%82%BF%E3%83%AA%E3%83%BC%22"
-            "+%22%E5%8C%97%E3%81%AE%E5%A5%B3%E3%81%A8%E5%8D%97%E3%81%AE%E7%94%B7+%E9%9F%93%E5%9B%BD+%E8%84%B1%E5%8C%97%E8%80%85"
-            "%E2%80%9C%E7%B5%90%E5%A9%9A%E3%81%AE%E3%83%AA%E3%82%A2%E3%83%AB%E2%80%9D%22+%22NHK+ONE%22",
+            "https://www.google.com/search?q=NHK+ONE+%E4%B8%96%E7%95%8C%E3%81%AE%E3%83%89%E3%82%AD%E3%83%A5%E3%83%A1%E3%83%B3%E3%82%BF%E3%83%AA%E3%83%BC"
+            "+%E5%8C%97%E3%81%AE%E5%A5%B3%E3%81%A8%E5%8D%97%E3%81%AE%E7%94%B7+%E9%9F%93%E5%9B%BD+%E8%84%B1%E5%8C%97%E8%80%85"
+            "%E2%80%9C%E7%B5%90%E5%A9%9A%E3%81%AE%E3%83%AA%E3%82%A2%E3%83%AB%E2%80%9D",
         )
 
     def test_query_strips_brackets(self):
         self.assertEqual(build_search_query("世界のドキュメンタリー", "「戦時のホワイトハウス　中枢の内幕」後編"),
-                         '"世界のドキュメンタリー" "戦時のホワイトハウス 中枢の内幕 後編" "NHK ONE"')
+                         "NHK ONE 世界のドキュメンタリー 戦時のホワイトハウス 中枢の内幕 後編")
 
 
 class MergeTest(unittest.TestCase):
