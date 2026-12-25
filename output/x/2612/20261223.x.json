@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-23",
+  "episodes": [
+    {
+      "program_name": "世界のドキュメンタリー　選",
+      "channel": "NHK BS",
+      "title": "「モダン・タイムス　チャップリンの声なき抵抗」",
+      "url": "https://www.web.nhk/tv/an/wdoc/pl/series-tep-WV2GPJ1YY9/ep/8P74P7MNG3",
+      "broadcast_time": "11:00",
+      "tweet_url": "https://x.com/NHK_BS1/status/2135555346144080066",
+      "search_query": ""
+    },
+    {
+      "program_name": "英雄たちの選択",
+      "channel": "NHK BS",
+      "title": "知られざる“日本国王”～南朝のプリンス　懐良親王～",
+      "url": "https://www.web.nhk/tv/an/heroes/pl/series-tep-2QVXZQV7NM/ep/D8GCRIZ58H",
+      "broadcast_time": "17:00-18:00",
+      "tweet_url": "https://x.com/NHK_BS1/status/2135645943613809126",
+      "search_query": ""
+    },
+    {
+      "program_name": "アナザーストーリーズ　選",
+      "channel": "NHK BS",
+      "title": "大統領候補が消えた！金大中拉致スパイたちの攻防",
+      "url": "https://www.web.nhk/tv/an/anotherstories/pl/series-tep-VWRZ1WWNYP/ep/WXQVRM4WML",
+      "broadcast_time": "21:00-21:45",
+      "tweet_url": "https://x.com/NHK_BS1/status/2135706344225460484",
+      "search_query": ""
+    },
+    {
+      "program_name": "世界のドキュメンタリー",
+      "channel": "NHK BS",
+      "title": "謎のクリスマスギフト“子ども探偵”が大活躍！",
+      "url": "https://www.web.nhk/tv/an/wdoc/pl/series-tep-WV2GPJ1YY9/ep/N52WJUZ71Z",
+      "broadcast_time": "22:45-23:35",
+      "tweet_url": "https://x.com/NHK_BS1/status/2135732764318335332",
+      "search_query": ""
+    }
+  ]
+}
