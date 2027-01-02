@@ -53,12 +53,16 @@ class TVTokyoScraper(BaseScraper):
         for list_url in urls:
             try:
                 resp = requests.get(list_url, headers=self.HEADERS, timeout=self.TIMEOUT)
-                if resp.status_code != 200: continue
+                if resp.status_code != 200:
+                    self._fail(name, f"HTTP {resp.status_code} {list_url}")
+                    continue
                 html = resp.text
                 
                 # Next.js の JSON を抽出
                 match = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.+?)</script>', html)
-                if not match: continue
+                if not match:
+                    self._fail(name, f"ページ内のデータが見つかりません {list_url}")
+                    continue
                 
                 data = json.loads(match.group(1))
                 page_props = data.get('props', {}).get('pageProps', {})
@@ -102,7 +106,7 @@ class TVTokyoScraper(BaseScraper):
                         broadcast_time=final_time_str
                     ))
             except Exception as e:
-                self.logger.error(f"TV東京リクエストエラー ({name} - {list_url}): {e}")
+                self._fail(name, f"{list_url} {e}")
                 self.logger.debug(traceback.format_exc())
 
         return results

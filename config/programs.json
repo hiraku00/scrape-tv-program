@@ -28,8 +28,8 @@
     ],
     "tvtokyo": [
         {"name": "WBS", "channel": "テレ東", "time": "22:00-22:58", "urls": ["https://txbiz.tv-tokyo.co.jp/wbs/oa", "https://txbiz.tv-tokyo.co.jp/wbs/feature", "https://txbiz.tv-tokyo.co.jp/wbs/trend_tamago"]},
-        {"name": "モーサテ", "channel": "テレ東", "time": "05:45-07:05", "urls": ["https://txbiz.tv-tokyo.co.jp/nms/special", "https://txbiz.tv-tokyo.co.jp/nms/smpfeature", "https://txbiz.tv-tokyo.co.jp/nms/feature"]},
-        {"name": "ガイアの夜明け", "channel": "テレ東", "time": "22:00-22:54", "urls": ["https://txbiz.tv-tokyo.co.jp/gaia/oa", "https://txbiz.tv-tokyo.co.jp/gaia/feature"]},
+        {"name": "モーサテ", "channel": "テレ東", "time": "05:45-07:05", "urls": ["https://txbiz.tv-tokyo.co.jp/nms/special", "https://txbiz.tv-tokyo.co.jp/nms/feature"]},
+        {"name": "ガイアの夜明け", "channel": "テレ東", "time": "22:00-22:54", "urls": ["https://txbiz.tv-tokyo.co.jp/gaia/oa"]},
         {"name": "カンブリア宮殿", "channel": "テレ東", "time": "23:06-23:55", "urls": ["https://txbiz.tv-tokyo.co.jp/cambria/oa"]}
     ],
     "xsearch": {

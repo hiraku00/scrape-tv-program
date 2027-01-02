@@ -217,11 +217,6 @@ class MergeKeepsUrlTest(unittest.TestCase):
         self.assertEqual([(e.title, e.url) for e in merged], [("「共存か排除か」", "https://www.web.nhk/x/ep/XRL")])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-
 class AskUnresolvedUrlsTest(unittest.TestCase):
     def results(self):
         from scrapers.x_nhkbs1 import XEpisode
@@ -297,3 +292,7 @@ class ArchiveOldOutputsTest(unittest.TestCase):
             with mock.patch.object(co, "OUTPUT_DIR", out):
                 self.assertEqual(co.archive_old_outputs(), [])
             self.assertTrue((out / "20261210.txt").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

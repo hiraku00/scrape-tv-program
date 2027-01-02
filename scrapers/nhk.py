@@ -1,7 +1,7 @@
 import re
 import requests
 from bs4 import BeautifulSoup
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import List
 
 from core.models import Episode
@@ -14,6 +14,50 @@ def _unify_punct(s: str) -> str:
     if not s:
         return s
     return s.replace("!", "！").replace("?", "？").replace(":", "：").strip()
+
+
+_TIME = r"(?:午前|午後)?\d{1,2}:\d{2}"
+# 一覧の放送日時。「12月28日 ( 月 ) 午後11:35」または「1月4日 ( 月 ) 午後11:30 〜 午後11:40」
+_SCHEDULE_RE = re.compile(
+    rf"(?:(\d{{4}})年)?(\d{{1,2}})月(\d{{1,2}})日\s*[(（]\s*[月火水木金土日]\s*[)）]\s*({_TIME})(?:\s*[〜～~-]\s*({_TIME}))?"
+)
+_DATE_RE = re.compile(r"(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日")
+_DURATION_RE = re.compile(r"\s*(?:(\d+)時間)?\s*(?:(\d+)分)?")
+
+
+def parse_listing_schedule(text: str, default_year: int) -> tuple[date | None, str]:
+    """一覧の項目の文言から (放送日, "HH:MM-HH:MM" / "HH:MM" / "") を読み取る。
+
+    タイトルやあらすじに含まれる「5時間」「12月8日」などを拾わないよう、
+    放送日時の書式と、決まった位置（項目の先頭か開始時刻の直後）の長さだけを使う。
+    """
+    m = _SCHEDULE_RE.search(text)
+    if m:
+        start_text, end_text, after = m.group(4), m.group(5), text[m.end():]
+    else:
+        m = _DATE_RE.search(text)
+        t = re.search(_TIME, text)
+        start_text, end_text, after = (t.group(), None, text[t.end():]) if t else ("", None, "")
+
+    air_date = None
+    if m:
+        try:
+            air_date = date(int(m.group(1) or default_year), int(m.group(2)), int(m.group(3)))
+        except ValueError:  # 年の無い「2月29日」など
+            pass
+
+    try:
+        start = datetime.strptime(convert_jp_ampm_to_24h(start_text), "%H:%M")
+    except ValueError:
+        return air_date, ""
+    if end_text:
+        return air_date, f"{start:%H:%M}-{convert_jp_ampm_to_24h(end_text)}"
+    for part in (text, after):
+        hours, minutes = _DURATION_RE.match(part).groups()
+        duration = timedelta(hours=int(hours or 0), minutes=int(minutes or 0))
+        if duration:
+            return air_date, f"{start:%H:%M}-{start + duration:%H:%M}"
+    return air_date, f"{start:%H:%M}"
 
 
 class NHKScraper(BaseScraper):
@@ -249,7 +293,7 @@ class NHKScraper(BaseScraper):
             resp = requests.get(url, headers=self.HEADERS, timeout=self.TIMEOUT)
             resp.raise_for_status()
         except Exception as e:
-            self.logger.error(f"NHKリクエストエラー ({name}): {e}")
+            self._fail(name, e)
             return []
 
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -270,14 +314,8 @@ class NHKScraper(BaseScraper):
             ep_id = full_url.rstrip("/").rsplit("/", 1)[-1]
             rerun_time = rerun_times.get(ep_id) if "初回放送日" in text else None
 
-            # 日付の抽出 (YYYY年M月D日 または M月D日)
-            m_date = re.search(r"(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日", text)
-            if m_date:
-                y = int(m_date.group(1)) if m_date.group(1) else target_date.year
-                m, d = int(m_date.group(2)), int(m_date.group(3))
-                date_matched = datetime(y, m, d).date() == target_date.date()
-            else:
-                date_matched = False
+            air_date, time_info = parse_listing_schedule(text, target_date.year)
+            date_matched = air_date == target_date.date()
             if date_matched:
                 rerun_time = None
             elif not rerun_time or ep_id in seen_ep_ids:
@@ -309,35 +347,11 @@ class NHKScraper(BaseScraper):
             if not prog_name_detected:
                 prog_name_detected = name
 
-            # 時間情報の抽出
-            time_info = ""
-            start_time_dt = None
-            # 午後11:25 または 23:25
-            time_match = re.search(r'((?:午後|午前)?\d{1,2}:\d{2})', text)
-            if time_match:
-                time_str = time_match.group(1)
-                start_time_str = convert_jp_ampm_to_24h(time_str)
-                try:
-                    start_time_dt = datetime.strptime(start_time_str, "%H:%M")
-                    time_info = start_time_str
-                except ValueError:
-                    pass
-
-            # 放送枠の補正（純粋に記載された放送時間を足す）
-            duration_min = 0
-            h_match = re.search(r'(\d+)時間', text)
-            if h_match:
-                duration_min += int(h_match.group(1)) * 60
-            m_match = re.search(r'(\d+)分', text)
-            if m_match:
-                duration_min += int(m_match.group(1))
-
-            if start_time_dt and duration_min > 0:
-                end_time_dt = start_time_dt + timedelta(minutes=duration_min)
-                time_info = f"{start_time_dt.strftime('%H:%M')}-{end_time_dt.strftime('%H:%M')}"
-
             if rerun_time:
                 time_info = rerun_time
+            elif "-" not in time_info:
+                # 一覧に長さが無いときは、埋め込みデータの放送時間を使う
+                time_info = rerun_times.get(ep_id, time_info)
 
             seen_urls.add(href)
             seen_ep_ids.add(ep_id)

@@ -75,9 +75,10 @@ def resolve_output_file(target_date_str: str) -> Optional[Path]:
     return None
 
 
-def write_output(out_dir: Path, target_date_str: str, episodes: List[Episode]) -> tuple[Path, bool]:
+def write_output(out_dir: Path, target_date_str: str, episodes: List[Episode], backup: bool = False) -> tuple[Path, bool]:
     """番組ごとにまとめて .txt（分割済み）と、分割した場合は .raw.txt（分割前）を書き出す。
 
+    backup=True なら、内容の違う既存の .txt（手で編集したものなど）を output/bk/ に残してから書く。
     戻り値: (.txtのパス, 分割したか)
     """
     sorted_items = group_and_sort_episodes(episodes)
@@ -88,13 +89,32 @@ def write_output(out_dir: Path, target_date_str: str, episodes: List[Episode]) -
     out_file = out_dir / f"{target_date_str}.txt"
     raw_file = out_dir / f"{target_date_str}.raw.txt"
 
+    content = overall_header + "\n\n".join(final_blocks) + "\n"
+    if backup:
+        _backup_existing(target_date_str, content)
+
     if needs_split:
         raw_file.write_text(overall_header + "\n\n".join(raw_blocks) + "\n", encoding="utf-8")
     elif raw_file.exists():
         raw_file.unlink()
 
-    out_file.write_text(overall_header + "\n\n".join(final_blocks) + "\n", encoding="utf-8")
+    out_file.write_text(content, encoding="utf-8")
     return out_file, needs_split
+
+
+def _backup_existing(target_date_str: str, new_content: str):
+    """既存の .txt が新しい内容と違えば、output/bk/（gitでは管理しない）に写しを残す。"""
+    existing = resolve_output_file(target_date_str)
+    if existing is None or existing.name.endswith(".raw.txt"):
+        return
+    old_content = existing.read_text(encoding="utf-8")
+    if old_content == new_content:
+        return
+    backup_dir = OUTPUT_DIR / "bk"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    path = backup_dir / f"{target_date_str}_{datetime.now():%Y%m%d%H%M%S}.txt"
+    path.write_text(old_content, encoding="utf-8")
+    print(f"既存の {existing.name} と内容が違うため、元のファイルを残しました: output/bk/{path.name}")
 
 
 def parse_output(content: str) -> List[Episode]:
@@ -135,6 +155,8 @@ def parse_output(content: str) -> List[Episode]:
 
 
 def _parse_program_header(header: str) -> tuple[str, str, str]:
+    if "(" not in header:  # 手編集で「(放送局 時刻)」が無くなった見出し
+        return header[1:].strip(), "", ""
     program_name, details = header[1:].rsplit("(", 1)
     details = details.rstrip(")")
     time_match = re.search(r"\s(\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?)$", details)

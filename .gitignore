@@ -25,6 +25,8 @@ Thumbs.db
 *.log
 # 手動バックアップした出力ファイル
 output/bk*
+# 投稿が途中で止まったときの再開用の記録
+output/post_progress/
 
 # Editor settings
 .vscode/
