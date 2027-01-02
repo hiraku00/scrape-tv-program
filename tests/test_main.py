@@ -17,7 +17,7 @@ class MainArgsTest(unittest.TestCase):
         with mock.patch.object(main, "run_post") as post, mock.patch.object(main, "run_xsearch") as xsearch:
             self._run("post", "20261207", "--yes")
             self._run("xsearch", "--from-html", "20261207")
-        post.assert_called_once_with("20261207", assume_yes=True)
+        post.assert_called_once_with("20261207", assume_yes=True, restart=False)
         xsearch.assert_called_once_with("20261207", from_html=True)
 
     def test_date_defaults_to_yesterday(self):

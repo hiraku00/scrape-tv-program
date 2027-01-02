@@ -19,6 +19,11 @@ class BaseScraper(ABC):
     def __init__(self, config: list = None):
         self.logger = setup_logger(self.__class__.__name__)
         self.config = config
+        self.failures: List[str] = []  # 取得に失敗した内容（「対象なし」と区別して最後にまとめて出す）
+
+    def _fail(self, name: str, reason):
+        self.failures.append(f"{name}: {reason}")
+        self.logger.error(f"取得エラー ({name}): {reason}")
 
     @abstractmethod
     def scrape(self, target_date: datetime, global_start: float, current_index: int = 1, total_count: int = 1) -> List[Episode]:
@@ -43,10 +48,19 @@ class BaseScraper(ABC):
         all_episodes = []
         for idx, program in enumerate(self.config):
             name = name_fn(program)
-            eps = fetch_fn(program)
+            failed_before = len(self.failures)
+            try:
+                eps = fetch_fn(program)
+            except Exception as e:  # 1番組の解析エラーで全体を止めない
+                self._fail(name, f"{type(e).__name__}: {e}")
+                eps = []
+            failed = len(self.failures) > failed_before
             total_elapsed = time.time() - global_start
 
-            status = f"{len(eps)}件" if eps else "対象なし"
+            if failed:
+                status = f"{len(eps)}件(一部失敗)" if eps else "取得失敗"
+            else:
+                status = f"{len(eps)}件" if eps else "対象なし"
             progress = f"{current_index + idx}/{total_count}"
             self.logger.info(f"{progress:>5} {pad_text(name, 35)} {pad_text(status, 15)} 経過時間: {int(total_elapsed)}秒")
 

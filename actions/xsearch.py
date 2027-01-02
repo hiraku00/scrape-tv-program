@@ -27,7 +27,7 @@ from scrapers.x_nhkbs1 import (
 )
 
 
-def run_xsearch(target_date_str: str, from_html: bool = False):
+def run_xsearch(target_date_str: str, from_html: bool = False) -> bool:
     logger = setup_logger("xsearch")
     target_date = datetime.strptime(target_date_str, "%Y%m%d")
     conf = load_config()["xsearch"]
@@ -41,7 +41,7 @@ def run_xsearch(target_date_str: str, from_html: bool = False):
     else:
         get_html = _search_html_getter(target_date_str, conf, logger)
     if get_html is None:
-        return
+        return False
 
     candidates = []
     seen_tweets = set()
@@ -78,11 +78,11 @@ def run_xsearch(target_date_str: str, from_html: bool = False):
             series_cache[series_url] = _fetch_series_episodes(series_url, logger)
         results.append(to_x_episode(candidate, conf["channel"], series_cache[series_url]))
 
-    # 4. 保存（今回読めなかった番組の結果と、手で入れたURLは前回から残す）
+    # 4. 保存（今回の検索に出なかった回と、手で入れたURLは前回から残す）
     out_path = x_json_path(target_date_str)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     previous = _load_previous(out_path)
-    results += _carry_over(previous, [p for p in programs if p not in parsed])
+    results += _carry_over(previous, results)
     results.sort(key=lambda r: r.broadcast_time)
     _keep_manual_urls(results, previous)
     _save_x_json(out_path, target_date, results)
@@ -104,6 +104,7 @@ def run_xsearch(target_date_str: str, from_html: bool = False):
     if _ask_unresolved_urls(results):
         _save_x_json(out_path, target_date, results)
         logger.info(f"入力したURLを {out_path.name} に保存しました")
+    return bool(parsed)  # 1番組もポストを読めなければ失敗
 
 
 def _save_x_json(out_path: Path, target_date: datetime, results: list):
@@ -180,10 +181,16 @@ def _load_previous(out_path: Path) -> list:
         return []
 
 
-def _carry_over(previous: list, programs: list) -> list:
-    """指定した番組の前回の結果を返す。"""
-    names = {p["name"] for p in programs}
-    return [XEpisode(**e) for e in previous if e["program_name"].removesuffix(RERUN_SUFFIX) in names]
+def _carry_over(previous: list, results: list) -> list:
+    """前回の結果のうち、今回の結果に無い回を返す。
+
+    日がたつと告知ポストが検索結果から流れるため、ポストを読めた番組でも前回の回を消さない。
+    """
+    def key(program_name: str, tweet_url: str) -> tuple:
+        return program_name.removesuffix(RERUN_SUFFIX), tweet_url
+
+    current = {key(r.program_name, r.tweet_url) for r in results}
+    return [XEpisode(**e) for e in previous if key(e["program_name"], e["tweet_url"]) not in current]
 
 
 def _keep_manual_urls(results: list, previous: list):

@@ -15,7 +15,7 @@ SCRAPERS = [
 ]
 
 
-def run_gather(target_date_str: str):
+def run_gather(target_date_str: str) -> bool:
     logger = setup_logger("gather")
     target_date = datetime.strptime(target_date_str, "%Y%m%d")
 
@@ -25,19 +25,26 @@ def run_gather(target_date_str: str):
     global_start = time.time()
 
     episodes = []
+    failures = []
     total_count = sum(len(config[key]) for key, _ in SCRAPERS)
     current_idx = 1
 
     for key, scraper_class in SCRAPERS:
         scraper = scraper_class(config[key])
         episodes.extend(scraper.scrape(target_date, global_start, current_idx, total_count))
+        failures.extend(scraper.failures)
         current_idx += len(config[key])
+
+    if failures:
+        logger.error(f"⚠️ 取得に失敗したページが{len(failures)}件あります（番組が無かったのではなく、読めていません）:")
+        for failure in failures:
+            logger.error(f"  - {failure}")
 
     if not episodes:
         logger.warning("取得できたエピソードはありませんでした。")
-        return
+        return not failures
 
-    out_file, needs_split = write_output(OUTPUT_DIR, target_date_str, episodes)
+    out_file, needs_split = write_output(OUTPUT_DIR, target_date_str, episodes, backup=True)
 
     status_msg = f"{len(episodes)}件を {out_file.name} に保存しました"
     if needs_split:
@@ -45,3 +52,4 @@ def run_gather(target_date_str: str):
     logger.info(f"=== 情報収集完了: {status_msg} ===")
     for path in archive_old_outputs():
         logger.info(f"前の日付の出力を月別フォルダへ移しました: {path.relative_to(OUTPUT_DIR.parent)}")
+    return True

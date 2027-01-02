@@ -7,6 +7,8 @@ from core.models import Episode
 
 # X/Twitter の公称上限は 280 だが、API投稿で弾かれないよう安全マージンを取る
 TWEET_MAX_LENGTH = 276
+# これを超えるツイートは投稿前に止める
+TWEET_HARD_LIMIT = 280
 URL_CHAR_WEIGHT = 23
 WEEKDAY_JA = ["月", "火", "水", "木", "金", "土", "日"]
 
@@ -50,16 +52,16 @@ def pad_text(text: str, target_width: int) -> str:
 
 def split_program_block(block_text: str, header_text: str = "") -> list[str]:
     """1つの番組ブロックを文字数制限に収まるように分割する"""
-    lines = block_text.strip().split('\n')
-    if not lines:
-        return []
-    
-    prog_header = lines[0] # ●番組名...
+    prog_header, *lines = block_text.strip().split('\n')  # 先頭行は ●番組名...
     items = []
-    # 1アイテム = タイトル行 + URL行
-    for i in range(1, len(lines), 2):
-        if i + 1 < len(lines):
-            items.append(f"{lines[i]}\n{lines[i+1]}")
+    # 1アイテム = 「・」で始まるタイトル行 + 続く行（URL。無い回もある）
+    for line in lines:
+        if not line.strip():
+            continue
+        if line.startswith("・") or not items:
+            items.append(line)
+        else:
+            items[-1] += f"\n{line}"
     
     split_tweets = []
     current_content = prog_header
@@ -102,8 +104,8 @@ def group_and_sort_episodes(episodes: List[Episode]) -> List[Tuple[Tuple[str, st
     for ep in episodes:
         key = (ep.program_name, ep.channel, ep.broadcast_time)
         bucket = grouped.setdefault(key, [])
-        # 同じURLのエピソードは追加しない（重複排除）
-        if any(e.url == ep.url for e in bucket):
+        # 同じURLのエピソードは追加しない（重複排除）。URLが無い回はタイトルで見分ける
+        if any(e.url == ep.url and (ep.url or e.title == ep.title) for e in bucket):
             continue
         bucket.append(ep)
 
@@ -131,7 +133,8 @@ def build_blocks(
         block_lines = [header]
         for ep in eps:
             block_lines.append(f"・{ep.title}")
-            block_lines.append(ep.url)
+            if ep.url:
+                block_lines.append(ep.url)
         block_text = "\n".join(block_lines)
         raw_blocks.append(block_text)
 

@@ -23,8 +23,9 @@ COMMANDS = {
     "open": ("取得した情報に含まれるURLをブラウザで一括で開きます。",
              lambda args: run_open(args.date), []),
     "post": ("取得した情報を整理してTwitterに投稿します（プレビューを出し、確認してから投稿）。",
-             lambda args: run_post(args.date, assume_yes=args.yes),
-             [("--yes", "確認せずに投稿します。")]),
+             lambda args: run_post(args.date, assume_yes=args.yes, restart=args.restart),
+             [("--yes", "確認せずに投稿します。"),
+              ("--restart", "途中まで投稿した記録を使わず、最初から投稿します。")]),
 }
 
 
@@ -39,7 +40,8 @@ def _date_arg(value: str) -> str:
             raise ValueError(value)
         datetime.strptime(normalized, "%Y%m%d")
     except ValueError:
-        raise argparse.ArgumentTypeError(f"日付の形式が正しくありません: {value} (例: 20260501 または 260501)")
+        raise argparse.ArgumentTypeError(
+            f"日付の形式が正しくありません: {value} (例: 20260501 または 260501)") from None
     return normalized
 
 
@@ -67,7 +69,9 @@ def main(argv: list[str] | None = None):
         args.date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
         print(f"INFO: 日付が指定されていないため、前日の日付 ({args.date}) を使用します。")
 
-    args.run(args)
+    # 失敗したら終了コード1で終える（自動実行で失敗に気づけるように）
+    if args.run(args) is False:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

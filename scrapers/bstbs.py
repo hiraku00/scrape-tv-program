@@ -25,7 +25,7 @@ class BSTBSScraper(BaseScraper):
             resp.raise_for_status()
             resp.encoding = "utf-8"
         except Exception as e:
-            self.logger.error(f"BS-TBSリクエストエラー ({name}): {e}")
+            self._fail(name, e)
             return []
 
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -36,7 +36,7 @@ class BSTBSScraper(BaseScraper):
             if not date_tag:
                 continue
 
-            entry_date = self._parse_entry_date(date_tag, target_date.year)
+            entry_date = self._parse_entry_date(date_tag, target_date)
             if not entry_date:
                 continue
 
@@ -61,11 +61,11 @@ class BSTBSScraper(BaseScraper):
 
         return []
 
-    def _parse_entry_date(self, date_tag, year: int) -> datetime | None:
+    def _parse_entry_date(self, date_tag, target_date: datetime) -> datetime | None:
         spans = [span.get_text(strip=True) for span in date_tag.find_all("span")]
         if len(spans) >= 2:
             try:
-                return datetime(year, int(spans[0]), int(spans[1]))
+                return self._nearest_date(int(spans[0]), int(spans[1]), target_date)
             except ValueError:
                 return None
 
@@ -74,7 +74,15 @@ class BSTBSScraper(BaseScraper):
         if not match:
             return None
 
-        try:
-            return datetime(year, int(match.group(1)), int(match.group(2)))
-        except ValueError:
-            return None
+        return self._nearest_date(int(match.group(1)), int(match.group(2)), target_date)
+
+    @staticmethod
+    def _nearest_date(month: int, day: int, target_date: datetime) -> datetime | None:
+        """ページには年が載らないため、対象日に最も近い年の日付とみなす（年末年始をまたぐ一覧に対応）。"""
+        dates = []
+        for year in (target_date.year - 1, target_date.year, target_date.year + 1):
+            try:
+                dates.append(datetime(year, month, day))
+            except ValueError:
+                pass
+        return min(dates, key=lambda d: abs(d - target_date)) if dates else None

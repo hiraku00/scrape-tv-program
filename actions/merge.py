@@ -10,13 +10,13 @@ from scrapers.nhk_one import normalize_title
 from scrapers.x_nhkbs1 import is_search_url
 
 
-def run_merge(target_date_str: str):
+def run_merge(target_date_str: str) -> bool:
     logger = setup_logger("merge")
 
     x_path = x_json_path(target_date_str)
     if not x_path.exists():
         logger.error(f"xsearchの結果が見つかりません: output/x/{target_date_str[2:6]}/{target_date_str}.x.json（先に xsearch を実行してください）")
-        return
+        return False
     x_episodes = [
         Episode(
             program_name=e["program_name"],
@@ -40,7 +40,7 @@ def run_merge(target_date_str: str):
     merged = merge_episodes(gather_episodes, x_episodes)
     if not merged:
         logger.warning("統合できる番組情報がありませんでした。")
-        return
+        return False
 
     out_file, needs_split = write_output(out_dir, target_date_str, merged)
     replaced = len(gather_episodes) + len(x_episodes) - len(merged)
@@ -50,6 +50,7 @@ def run_merge(target_date_str: str):
     logger.info(f"=== 統合完了: {status} を {out_file.relative_to(OUTPUT_DIR.parent)} に保存しました ===")
     for path in archive_old_outputs():
         logger.info(f"前の日付の出力を月別フォルダへ移しました: {path.relative_to(OUTPUT_DIR.parent)}")
+    return True
 
 
 def merge_episodes(gather_episodes: list[Episode], x_episodes: list[Episode]) -> list[Episode]:
