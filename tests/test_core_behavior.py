@@ -69,6 +69,54 @@ class NHKAnnouncementLinkTest(unittest.TestCase):
         self.assertEqual(self.fetch("2026-12-05"), [("BBB", "後編", "16:00-16:30")])
 
 
+class NHKDetailPageTest(unittest.TestCase):
+    """一覧だけで足りない回は、詳細ページからタイトルと放送時間を補う。"""
+
+    def fetch(self, listing, detail, target=datetime(2026, 12, 7)):
+        def get(url, **_):
+            if url == "https://series":
+                return mock.Mock(text=listing)
+            if detail is None:
+                raise OSError("down")
+            return mock.Mock(text=detail)
+        scraper = NHKScraper([])
+        with mock.patch("scrapers.nhk.requests.get", side_effect=get), mock.patch.object(scraper, "logger"):
+            return [(e.title, e.broadcast_time)
+                    for e in scraper._fetch_program("番組", "https://series", "NHK総合", target)]
+
+    NO_TITLE = '<a href="/x/ep/A"><p>番組</p>12月7日 ( 月 ) 午後4:00</a>'
+
+    def test_fills_title_and_time(self):
+        detail = '<title>回の題 | 番組 | NHK</title><p class="f1yrc8pc">午後4:00-午後4:29</p>'
+        self.assertEqual(self.fetch(self.NO_TITLE, detail), [("回の題", "16:00-16:29")])
+
+    def test_keeps_listing_when_detail_is_unavailable(self):
+        listing = '<a href="/x/ep/A"><p>番組</p><p>回の題</p>12月7日 ( 月 ) 午後4:00</a>'
+        self.assertEqual(self.fetch(listing, None), [("回の題", "16:00")])
+        self.assertEqual(self.fetch(self.NO_TITLE, None), [("(タイトル未取得)", "16:00")])
+
+    def test_rerun_uses_embedded_time(self):
+        event = {"id": "A", "detailedRecentEvent": {
+            "startDate": "2026-12-07T01:10:00+09:00", "endDate": "2026-12-07T02:00:00+09:00"}}
+        chunk = json.dumps("1:" + json.dumps(event))
+        listing = ('<a href="/x/ep/A"><p>番組</p><p>回の題</p>50分 初回放送日 2026年1月5日 ( 月 ) 午後9:00</a>'
+                   f"<script>self.__next_f.push([1,{chunk}])</script>")
+        self.assertEqual(self.fetch(listing, None), [("回の題", "01:10-02:00")])
+        self.assertEqual(self.fetch(listing, None, datetime(2026, 12, 8)), [])
+
+    def test_confirmed_broadcast_wins_over_stale_schedule(self):
+        # 同じ枠に、差し替え前の回の予定が残っていることがある
+        slot = {"startDate": "2026-12-07T21:00:00+09:00", "endDate": "2026-12-07T21:50:00+09:00"}
+        data = [{"id": "STALE", "detailedComingEvent": slot}, {"id": "AIRED", "detailedRecentEvent": slot}]
+        html = f"self.__next_f.push([1,{json.dumps('1:' + json.dumps(data))}])"
+        self.assertEqual(NHKScraper([])._extract_event_times(html, datetime(2026, 12, 7)), {"AIRED": "21:00-21:50"})
+
+    def test_description_is_last_resort(self):
+        soup = BeautifulSoup('<meta property="og:description" content="番組エピソードです">'
+                             '<meta name="description" content="回の説明">', "html.parser")
+        self.assertEqual(NHKScraper([])._extract_title_from_detail(soup, "番組"), ("番組", "回の説明"))
+
+
 class SplitProgramBlockTest(unittest.TestCase):
     def test_keeps_every_item_and_respects_limit(self):
         items = "".join(f"\n・{'あ' * 40}{i}\nhttps://example.com/{i}" for i in range(6))

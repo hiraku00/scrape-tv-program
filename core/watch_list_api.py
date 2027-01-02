@@ -10,7 +10,7 @@ from dataclasses import asdict
 from typing import Iterable
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 import certifi
 from dotenv import load_dotenv
@@ -157,6 +157,18 @@ def _post_import(base_url: str, items: list[dict]) -> dict:
     )
 
 
+class _SameOriginRedirectHandler(HTTPRedirectHandler):
+    """別のサイトへの転送を止める。urllibは転送先にも認証ヘッダーを送ってしまうため。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl)[:2] != urlsplit(req.full_url)[:2]:
+            raise WatchListApiError(
+                f"watch-list APIが別のサイト（{urlsplit(newurl).netloc}）へ転送しようとしたため中止しました。"
+                "WATCH_LIST_API_URLとCloudflare Accessの認証情報を確認してください"
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _request_json(url: str, *, method: str, payload: dict | None = None) -> dict:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     request = Request(
@@ -179,7 +191,8 @@ def _request_json(url: str, *, method: str, payload: dict | None = None) -> dict
 
     try:
         ssl_context = ssl.create_default_context(cafile=certifi.where())
-        with urlopen(request, timeout=20, context=ssl_context) as response:
+        opener = build_opener(HTTPSHandler(context=ssl_context), _SameOriginRedirectHandler())
+        with opener.open(request, timeout=20) as response:
             raw = response.read().decode("utf-8")
     except HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")[:500]
