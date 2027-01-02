@@ -52,6 +52,15 @@ class BSTBSTest(unittest.TestCase):
         self.assertEqual(self._titles(html, datetime(2027, 1, 4)), ["1/4の回"])
         self.assertEqual(self._titles(html, datetime(2026, 12, 29)), [])
 
+    def test_special_uses_image_alt(self):
+        logo = '<span><img alt="報道1930 スペシャル"></span>'
+        title = '<div><img alt="１００年前の“亡霊” ～なぜ人は"></div>'
+        for images, expected in ((logo + title, "１００年前の“亡霊” ～なぜ人は"), (logo, "報道1930 スペシャル"),
+                                 ("<img>", "(タイトル未取得)")):
+            with self.subTest(expected), mock.patch("scrapers.base.setup_logger"):
+                html = self._block(12, 25).replace("12/25の回", images)
+                self.assertEqual(self._titles(html, datetime(2026, 12, 25)), [expected])
+
 
 class ListingScheduleTest(unittest.TestCase):
     def check(self, text, expected_date, expected_time):
