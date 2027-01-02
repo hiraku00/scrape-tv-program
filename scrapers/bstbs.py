@@ -42,9 +42,9 @@ class BSTBSScraper(BaseScraper):
 
             if entry_date.date() == target_day:
                 title_tag = archive_block.select_one(".descriptionArea h2")
-                title = title_tag.get_text("", strip=True) if title_tag else ""
-                title = re.sub(r"\s+", "", title)
+                title = self._extract_title(title_tag, name) if title_tag else ""
                 if not title:
+                    self.logger.warning(f"BS-TBSタイトル抽出失敗 ({name}): {url}")
                     title = "(タイトル未取得)"
 
                 return [Episode(
@@ -60,6 +60,16 @@ class BSTBSScraper(BaseScraper):
                 break
 
         return []
+
+    @staticmethod
+    def _extract_title(title_tag, name: str) -> str:
+        title = re.sub(r"\s+", "", title_tag.get_text("", strip=True))
+        if title:
+            return title
+        # 特番は見出しが画像だけなので、画像の説明文を使う。番組ロゴ（「報道1930 スペシャル」）は、回のタイトルが無いときだけ使う
+        alts = [" ".join(img.get("alt", "").split()) for img in title_tag.select("img")]
+        alts = [alt for alt in alts if alt]
+        return " ".join([alt for alt in alts if not alt.startswith(name)] or alts)
 
     def _parse_entry_date(self, date_tag, target_date: datetime) -> datetime | None:
         spans = [span.get_text(strip=True) for span in date_tag.find_all("span")]
