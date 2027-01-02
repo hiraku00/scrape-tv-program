@@ -87,59 +87,47 @@ class NHKScraper(BaseScraper):
         rest = text[m.end():]
         return rest.lstrip().lstrip("：:｜|・-–—").strip()
 
+    @staticmethod
+    def _is_episode_title(text: str, name: str) -> bool:
+        """一覧の文言が、番組名・日付・定型文ではなく、回のタイトルとみなせるか。
+
+        NHKの一覧では番組名の表記ゆれ（半角'!' と全角'！'）があるため、句読点を揃えて比べる。
+        """
+        return (_unify_punct(text) != _unify_punct(name)
+                and not re.fullmatch(r"(?:\d{4}年)?\d{1,2}月\d{1,2}日(?:.*)?", text)
+                and not re.fullmatch(r"^『.*』の番組エピソードです$", text))
+
     def _extract_title_from_anchor(self, a_tag, name: str) -> tuple[str, str]:
+        """一覧の項目の<p>から (番組名, 回のタイトル) を取り出す。タイトルが無ければ空文字。"""
         p_texts = [p.get_text(" ", strip=True) for p in a_tag.find_all("p")]
         p_texts = [t for t in p_texts if t.strip()]  # 空文字のpタグを除外
 
-        # NOTE: NHKの一覧では番組名の表記ゆれ（例: 半角'!' と全角'！'）があり、
-        #       そのまま番組名を削除すると空文字になってしまう場合がある。
-        #       対策: 句読点を正規化して比較し、<p>が番組名そのものなら番組名を返す。
+        # 3つ以上なら、通常は 番組名（サブタイトルなどを含む）・回のタイトル・あらすじ の順に並ぶ
+        if len(p_texts) >= 3 and self._is_episode_title(p_texts[1], name):
+            return p_texts[0], self._strip_program_name(p_texts[1], name) or p_texts[1]
 
-        # 要素数が3つ以上の場合、通常は
-        # p[0]: 番組タイトル（サブタイトルやキャッチコピー等を含む）
-        # p[1]: 各回固有のエピソードタイトル
-        # p[2]: あらすじ・説明文
-        # となっているため、p[0]を番組名、p[1]をエピソードタイトルとして採用する。
-        if len(p_texts) >= 3:
-            prog_name_candidate = p_texts[0]
-            title_candidate = p_texts[1]
-            if (not re.fullmatch(r"(?:\d{4}年)?\d{1,2}月\d{1,2}日(?:.*)?", title_candidate) and
-                not re.fullmatch(r"^『.*』の番組エピソードです$", title_candidate) and
-                _unify_punct(title_candidate) != _unify_punct(name)):
-                
-                # 必要に応じて番組名が含まれている場合は除去する
-                cleaned = self._strip_program_name(title_candidate, name)
-
-                final_title = cleaned if (cleaned and len(cleaned) > 0) else title_candidate
-                return prog_name_candidate, final_title
-
-        # 要素数が2つ以下、または上記条件に該当しなかった場合は従来のロジックを実行
         for text in p_texts:
-            if not text or _unify_punct(text) == _unify_punct(name):
-                continue
-            if re.fullmatch(r"(?:\d{4}年)?\d{1,2}月\d{1,2}日(?:.*)?", text):
-                continue
-            if re.fullmatch(r"^『.*』の番組エピソードです$", text):
-                continue
-            # テキスト内に番組名が含まれている場合は除去する
-            cleaned = self._strip_program_name(text, name)
-
-            if cleaned and len(cleaned) > 0:
-                return name, cleaned
-            return name, text
+            if self._is_episode_title(text, name):
+                return name, self._strip_program_name(text, name) or text
 
         # 日付だけしかなければ日付をタイトル扱い
         for text in p_texts:
             if re.fullmatch(r"(?:\d{4}年)?\d{1,2}月\d{1,2}日", text):
                 return name, text
 
-        # ここまでで候補が見つからなければ、表示されている<p>のいずれかが
-        # 番組名そのもの（句読点の差などを含む）か確認して、番組名を返す
+        # 番組名しかなければ、ページ側の表記を番組名として返す
         for text in p_texts:
             if _unify_punct(text) == _unify_punct(name):
                 return text, ""
 
         return name, ""
+
+    def _title_from_listing_text(self, text: str, name: str) -> str:
+        """<p>からタイトルを取れないとき、項目全体の文言から長さ・日付・番組名を除いて作る。"""
+        title = text.split("初回放送日")[0]
+        title = re.sub(r"(?:\d{4}年)?\d{1,2}月\d{1,2}日.*$", "", title)
+        title = re.sub(r"^\s*(?:\d+時間\s*)?(?:\d+分\s*)?(?:\d+秒\s*)?", "", title)
+        return self._strip_program_name(title, name).strip("「」『』")
 
     def _is_generic_detail_description(self, text: str) -> bool:
         if not text:
@@ -152,74 +140,54 @@ class NHKScraper(BaseScraper):
         return False
 
     def _extract_title_from_detail(self, dsoup, name: str) -> tuple[str, str]:
-        # og:title -> title -> h1 の順で取得し、エピソードタイトルと番組名に分解する
-        raw_title = ""
-        for selector in [
-            "meta[property='og:title']",
-            "meta[name='title']",
-        ]:
-            tag = dsoup.select_one(selector)
-            if tag:
-                raw_title = tag.get("content", "").strip()
-                if raw_title:
-                    break
-
-        if not raw_title:
-            title_tag = dsoup.select_one("title")
-            if title_tag:
-                raw_title = title_tag.get_text(" ", strip=True)
-
-        if not raw_title:
-            heading = dsoup.select_one("h1")
-            if heading:
-                raw_title = heading.get_text(" ", strip=True)
-
-        if raw_title:
-            # NHK表記などを除去
-            raw_title = re.sub(r"\s*[-–—|｜]\s*NHK.*$", "", raw_title)
-            # 区切り文字で分割
-            parts = re.split(r'\s*[-–—|｜]\s*', raw_title)
-            # 空文字やNHKなどを除外
-            parts = [p.strip() for p in parts if p.strip() and p.strip() not in ("NHK", "日本放送協会")]
-            
-            if len(parts) >= 2:
-                # 設定された番組名 name が含まれるパーツを探す
-                prog_part = None
-                title_part = None
-                
-                for p in parts:
-                    if _unify_punct(name) in _unify_punct(p) or _unify_punct(p) in _unify_punct(name):
-                        prog_part = p
-                    else:
-                        title_part = p
-                
-                # 分離できたらそれを返す
-                if prog_part and title_part:
-                    return prog_part, title_part.strip("「」『』 ")
-                elif title_part:
-                    return name, title_part.strip("「」『』 ")
-                else:
-                    return parts[0], parts[0]
-            elif len(parts) == 1:
-                # 分割できなかった場合は、name を除いてタイトルとする
-                title_text = self._strip_program_name(parts[0], name)
-                title_text = title_text.strip("「」『』 ")
-                if title_text:
-                    return name, title_text
-                return name, parts[0]
+        """詳細ページから (番組名, 回のタイトル) を取り出す。タイトルが無ければ空文字。"""
+        # NHK表記などを除去し、区切り文字で分割
+        raw_title = re.sub(r"\s*[-–—|｜]\s*NHK.*$", "", self._raw_detail_title(dsoup))
+        parts = [p.strip() for p in re.split(r"\s*[-–—|｜]\s*", raw_title)]
+        parts = [p for p in parts if p and p not in ("NHK", "日本放送協会")]
+        if len(parts) == 1:
+            title = self._strip_program_name(parts[0], name).strip("「」『』 ")
+            return name, title or parts[0]
+        if parts:
+            return self._split_title_parts(parts, name)
 
         # description を最後の手段とする
-        for selector in [
-            "meta[property='og:description']",
-            "meta[name='description']",
-        ]:
-            tag = dsoup.select_one(selector)
-            if tag:
-                content = tag.get("content", "").strip()
-                if content and not self._is_generic_detail_description(content):
-                    return name, content[:50]
-
+        for selector in ("meta[property='og:description']", "meta[name='description']"):
+            content = self._meta_content(dsoup, selector)
+            if not self._is_generic_detail_description(content):
+                return name, content[:50]
         return name, ""
+
+    @staticmethod
+    def _meta_content(dsoup, selector: str) -> str:
+        tag = dsoup.select_one(selector)
+        return tag.get("content", "").strip() if tag else ""
+
+    def _raw_detail_title(self, dsoup) -> str:
+        """og:title -> title -> h1 の順で、最初に見つかった文言を返す。"""
+        for selector in ("meta[property='og:title']", "meta[name='title']"):
+            title = self._meta_content(dsoup, selector)
+            if title:
+                return title
+        for selector in ("title", "h1"):
+            tag = dsoup.select_one(selector)
+            title = tag.get_text(" ", strip=True) if tag else ""
+            if title:
+                return title
+        return ""
+
+    @staticmethod
+    def _split_title_parts(parts: List[str], name: str) -> tuple[str, str]:
+        """「回のタイトル | 番組名」のように分かれた文言を、番組名と回のタイトルに振り分ける。"""
+        prog_part = title_part = None
+        for p in parts:
+            if _unify_punct(name) in _unify_punct(p) or _unify_punct(p) in _unify_punct(name):
+                prog_part = p
+            else:
+                title_part = p
+        if not title_part:
+            return parts[0], parts[0]
+        return prog_part or name, title_part.strip("「」『』 ")
 
     def _extract_time_from_detail(self, dsoup, current_time_info: str) -> str:
         time_span = dsoup.select_one("div.f1vveb2x span.f1yrc8pc") or dsoup.select_one("p.f1yrc8pc")
@@ -272,117 +240,103 @@ class NHKScraper(BaseScraper):
         # お知らせリンクの文言からはタイトルも時刻も決められないため、詳細ページから取る。
         # 対象日に放送が無ければ(別の日の告知など)None。
         try:
-            resp = requests.get(url, headers=self.HEADERS, timeout=self.TIMEOUT)
-            resp.raise_for_status()
+            html = self._get_html(url)
         except Exception as e:
             self.logger.warning(f"NHK詳細ページ取得失敗 ({name}): {url} {e}")
             return None
 
         ep_id = url.rstrip("/").rsplit("/", 1)[-1]
-        time_info = self._extract_event_times(resp.text, target_date).get(ep_id)
+        time_info = self._extract_event_times(html, target_date).get(ep_id)
         if not time_info:
             return None
-        prog_name, title = self._extract_title_from_detail(BeautifulSoup(resp.text, "html.parser"), name)
+        prog_name, title = self._extract_title_from_detail(BeautifulSoup(html, "html.parser"), name)
         if not title.strip():
             self.logger.warning(f"NHKタイトル抽出失敗 ({name}): {url}")
             title = "(タイトル未取得)"
         return Episode(program_name=prog_name, channel=channel, title=title, url=url, broadcast_time=time_info)
 
+    def _get_html(self, url: str) -> str:
+        resp = requests.get(url, headers=self.HEADERS, timeout=self.TIMEOUT)
+        resp.raise_for_status()
+        return resp.text
+
     def _fetch_program(self, name: str, url: str, channel: str, target_date: datetime) -> List[Episode]:
         try:
-            resp = requests.get(url, headers=self.HEADERS, timeout=self.TIMEOUT)
-            resp.raise_for_status()
+            html = self._get_html(url)
         except Exception as e:
             self._fail(name, e)
             return []
 
-        soup = BeautifulSoup(resp.text, "html.parser")
-        rerun_times = self._extract_event_times(resp.text, target_date)
+        event_times = self._extract_event_times(html, target_date)
         results = []
         seen_urls = set()
         seen_ep_ids = set()
 
         # お知らせリンクは後回しにし、同じ回が一覧の項目にもあればそちらを使う
-        for a_tag in sorted(soup.find_all("a", href=True), key=self._is_announcement):
-            text = a_tag.get_text(" ", strip=True)
+        links = BeautifulSoup(html, "html.parser").find_all("a", href=True)
+        for a_tag in sorted(links, key=self._is_announcement):
             href = a_tag["href"]
             if "/ep/" not in href or href in seen_urls:
                 continue
-
             full_url = href if href.startswith("http") else "https://www.web.nhk" + href
-            # 再放送の場合、一覧テキストには初回放送日しか載らないため埋め込みJSON側の放送時間を使う
             ep_id = full_url.rstrip("/").rsplit("/", 1)[-1]
-            rerun_time = rerun_times.get(ep_id) if "初回放送日" in text else None
 
+            text = a_tag.get_text(" ", strip=True)
             air_date, time_info = parse_listing_schedule(text, target_date.year)
-            date_matched = air_date == target_date.date()
-            if date_matched:
-                rerun_time = None
-            elif not rerun_time or ep_id in seen_ep_ids:
+            if air_date == target_date.date():
+                if "-" not in time_info:
+                    # 一覧に長さが無いときは、埋め込みデータの放送時間を使う
+                    time_info = event_times.get(ep_id, time_info)
+            elif "初回放送日" in text and ep_id in event_times and ep_id not in seen_ep_ids:
+                # 再放送。一覧には初回放送日しか載らないため、埋め込みデータの放送時間を使う
+                time_info = event_times[ep_id]
+            else:
                 continue
 
-            if self._is_announcement(a_tag):
-                if ep_id in seen_ep_ids:
-                    continue
-                seen_urls.add(href)
+            if not self._is_announcement(a_tag):
+                episode = self._build_listed_episode(a_tag, text, name, full_url, channel, time_info)
+            elif ep_id not in seen_ep_ids:
                 episode = self._fetch_announced_episode(name, full_url, channel, target_date)
-                if episode:
-                    seen_ep_ids.add(ep_id)
-                    results.append(episode)
+            else:
                 continue
-
-            # タイトルと動的番組名の抽出
-            prog_name_detected, title_candidate = self._extract_title_from_anchor(a_tag, name)
-            if not title_candidate:
-                title_candidate = text
-                if "初回放送日" in text:
-                    title_candidate = text.split("初回放送日")[0]
-
-                # ノイズ除去
-                title_candidate = re.sub(r"(?:\d{4}年)?\d{1,2}月\d{1,2}日.*$", "", title_candidate)
-                title_candidate = re.sub(r"^\s*(?:\d+時間\s*)?(?:\d+分\s*)?(?:\d+秒\s*)?", "", title_candidate)
-                title_candidate = self._strip_program_name(title_candidate, name)
-                title_candidate = title_candidate.strip("「」『』")
-
-            if not prog_name_detected:
-                prog_name_detected = name
-
-            if rerun_time:
-                time_info = rerun_time
-            elif "-" not in time_info:
-                # 一覧に長さが無いときは、埋め込みデータの放送時間を使う
-                time_info = rerun_times.get(ep_id, time_info)
 
             seen_urls.add(href)
-            seen_ep_ids.add(ep_id)
-
-            # 一覧でタイトルが取得できない、あるいは時間情報が不十分な場合、詳細ページへアクセス
-            detail_soup = None
-            if not title_candidate.strip() or not time_info or "-" not in time_info:
-                try:
-                    detail_resp = requests.get(full_url, headers=self.HEADERS, timeout=self.TIMEOUT)
-                    detail_resp.raise_for_status()
-                    detail_soup = BeautifulSoup(detail_resp.text, "html.parser")
-                except Exception as detail_e:
-                    if not title_candidate.strip():
-                        self.logger.warning(f"NHK詳細ページ取得失敗 ({name}): {detail_e}")
-                else:
-                    if not title_candidate.strip():
-                        prog_name_detected, title_candidate = self._extract_title_from_detail(detail_soup, name)
-                        if not title_candidate.strip():
-                            self.logger.warning(f"NHKタイトル抽出失敗 ({name}): {full_url}")
-                    if not time_info or "-" not in time_info:
-                        time_info = self._extract_time_from_detail(detail_soup, time_info)
-
-            if not title_candidate.strip():
-                title_candidate = "(タイトル未取得)"
-
-            results.append(Episode(
-                program_name=prog_name_detected,
-                channel=channel,
-                title=title_candidate,
-                url=full_url,
-                broadcast_time=time_info
-            ))
+            if episode:
+                seen_ep_ids.add(ep_id)
+                results.append(episode)
 
         return results
+
+    def _build_listed_episode(self, a_tag, text: str, name: str, url: str, channel: str, time_info: str) -> Episode:
+        """一覧の項目から1回分を作る。タイトルか終了時刻が足りなければ詳細ページで補う。"""
+        prog_name, title = self._extract_title_from_anchor(a_tag, name)
+        title = title or self._title_from_listing_text(text, name)
+        if not title.strip() or "-" not in time_info:
+            prog_name, title, time_info = self._complete_from_detail(name, url, prog_name, title, time_info)
+        return Episode(
+            program_name=prog_name,
+            channel=channel,
+            title=title if title.strip() else "(タイトル未取得)",
+            url=url,
+            broadcast_time=time_info,
+        )
+
+    def _complete_from_detail(
+        self, name: str, url: str, prog_name: str, title: str, time_info: str
+    ) -> tuple[str, str, str]:
+        """足りないタイトル・放送時間を詳細ページから補い、(番組名, タイトル, 放送時間) を返す。"""
+        needs_title = not title.strip()
+        try:
+            dsoup = BeautifulSoup(self._get_html(url), "html.parser")
+        except Exception as e:
+            if needs_title:
+                self.logger.warning(f"NHK詳細ページ取得失敗 ({name}): {e}")
+            return prog_name, title, time_info
+
+        if needs_title:
+            prog_name, title = self._extract_title_from_detail(dsoup, name)
+            if not title.strip():
+                self.logger.warning(f"NHKタイトル抽出失敗 ({name}): {url}")
+        if "-" not in time_info:
+            time_info = self._extract_time_from_detail(dsoup, time_info)
+        return prog_name, title, time_info

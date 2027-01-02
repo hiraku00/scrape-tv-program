@@ -43,6 +43,36 @@ def run_xsearch(target_date_str: str, from_html: bool = False) -> bool:
     if get_html is None:
         return False
 
+    # 2. 告知ポストを解析し、対象日の放送だけを残す
+    candidates, parsed = _collect_candidates(programs, get_html, target_date, logger)
+
+    # 3. シリーズページでエピソードを照合する
+    results = _match_episodes(candidates, conf["channel"], logger)
+
+    # 4. 保存（今回の検索に出なかった回と、手で入れたURLは前回から残す）
+    out_path = x_json_path(target_date_str)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    previous = _load_previous(out_path)
+    results += _carry_over(previous, results)
+    results.sort(key=lambda r: r.broadcast_time)
+    _keep_manual_urls(results, previous)
+    _save_x_json(out_path, target_date, results)
+    _clean_up_html(target_date_str, programs, parsed, logger)
+
+    for r in results:
+        url = "（URL未特定）" if is_search_url(r.url) else r.url
+        logger.info(f"{r.program_name} ({r.channel} {r.broadcast_time}) {r.title} {url}")
+    logger.info(f"=== X検索完了: {len(results)}件を {out_path.name} に保存しました ===")
+
+    # 5. NHK ONEで見つからなかった回は、Google検索URLを1件ずつ出し、調べた正しいURLを入力してもらう
+    if _ask_unresolved_urls(results):
+        _save_x_json(out_path, target_date, results)
+        logger.info(f"入力したURLを {out_path.name} に保存しました")
+    return bool(parsed)  # 1番組もポストを読めなければ失敗
+
+
+def _collect_candidates(programs: list, get_html, target_date: datetime, logger) -> tuple[list, list]:
+    """番組ごとにHTMLを取得して告知ポストを読む。戻り値: (対象日の放送, ポストを読めた番組)"""
     candidates = []
     seen_tweets = set()
     parsed = []  # ポストを読めた番組（HTMLは不要になる）
@@ -50,7 +80,6 @@ def run_xsearch(target_date_str: str, from_html: bool = False) -> bool:
         html = get_html(program)
         if not html:
             continue
-        # 2. 告知ポストを解析し、対象日の放送だけを残す
         tweets = parse_timeline_html(html)
         logger.info(f"{program['name']}: ポスト{len(tweets)}件")
         if tweets:
@@ -64,47 +93,31 @@ def run_xsearch(target_date_str: str, from_html: bool = False) -> bool:
             candidate = parse_tweet(tweet, programs, target_date.year)
             if candidate is None:
                 logger.debug(f"告知の書式ではないためスキップ: {tweet.text[:60]}")
-                continue
-            if candidate.air_date != target_date.date():
-                continue
-            candidates.append(candidate)
+            elif candidate.air_date == target_date.date():
+                candidates.append(candidate)
+    return candidates, parsed
 
-    # 3. シリーズページでエピソードを照合する
+
+def _match_episodes(candidates: list, channel: str, logger) -> list:
+    """放送をシリーズページのエピソードと照合する。シリーズページは番組ごとに1回だけ取得する。"""
     series_cache: dict[str, list] = {}
     results = []
     for candidate in sorted(candidates, key=lambda c: c.start_time):
         series_url = candidate.program["series_url"]
         if series_url not in series_cache:
             series_cache[series_url] = _fetch_series_episodes(series_url, logger)
-        results.append(to_x_episode(candidate, conf["channel"], series_cache[series_url]))
+        results.append(to_x_episode(candidate, channel, series_cache[series_url]))
+    return results
 
-    # 4. 保存（今回の検索に出なかった回と、手で入れたURLは前回から残す）
-    out_path = x_json_path(target_date_str)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    previous = _load_previous(out_path)
-    results += _carry_over(previous, results)
-    results.sort(key=lambda r: r.broadcast_time)
-    _keep_manual_urls(results, previous)
-    _save_x_json(out_path, target_date, results)
 
-    # 解析できた番組のHTMLは消し、ポストを読めなかった番組の分だけ原因調査用に残す
+def _clean_up_html(target_date_str: str, programs: list, parsed: list, logger):
+    """解析できた番組のHTMLは消し、ポストを読めなかった番組の分だけ原因調査用に残す。"""
     for program in programs:
         path = _html_path(target_date_str, program["key"])
         if program in parsed:
             path.unlink(missing_ok=True)
         elif path.exists():
             logger.warning(f"ポストを読めなかったためHTMLを残します: {path.relative_to(OUTPUT_DIR.parent)}")
-
-    for r in results:
-        url = "（URL未特定）" if is_search_url(r.url) else r.url
-        logger.info(f"{r.program_name} ({r.channel} {r.broadcast_time}) {r.title} {url}")
-    logger.info(f"=== X検索完了: {len(results)}件を {out_path.name} に保存しました ===")
-
-    # 5. NHK ONEで見つからなかった回は、Google検索URLを1件ずつ出し、調べた正しいURLを入力してもらう
-    if _ask_unresolved_urls(results):
-        _save_x_json(out_path, target_date, results)
-        logger.info(f"入力したURLを {out_path.name} に保存しました")
-    return bool(parsed)  # 1番組もポストを読めなければ失敗
 
 
 def _save_x_json(out_path: Path, target_date: datetime, results: list):
