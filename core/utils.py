@@ -5,10 +5,8 @@ from typing import List, Tuple
 
 from core.models import Episode
 
-# X/Twitter の公称上限は 280 だが、API投稿で弾かれないよう安全マージンを取る
+# 1ブロックの上限。X/Twitter の上限 280 に余裕を持たせた値（全角2、半角1で数える）
 TWEET_MAX_LENGTH = 276
-# これを超えるツイートは投稿前に止める
-TWEET_HARD_LIMIT = 280
 URL_CHAR_WEIGHT = 23
 WEEKDAY_JA = ["月", "火", "水", "木", "金", "土", "日"]
 
@@ -93,7 +91,7 @@ def split_program_block(block_text: str, header_text: str = "") -> list[str]:
 
 
 def build_header(target_dt: datetime) -> str:
-    """投稿・出力の先頭に付ける日付ヘッダーを生成する"""
+    """出力の先頭に付ける日付ヘッダーを生成する"""
     weekday_ja = WEEKDAY_JA[target_dt.weekday()]
     return f"{target_dt.strftime('%y/%m/%d')}({weekday_ja})のニュース・ドキュメンタリー番組など\n\n"
 

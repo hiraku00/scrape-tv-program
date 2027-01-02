@@ -46,10 +46,7 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
       # 除外しているのは、このアプリが使わない機能の脆弱性で、更新もできないもの
-      #   oauthlib: OAuth2サーバー側の機能。tweepy が oauthlib<4 を要求する
       #   pillow: ImageMath。修正版が無い
       - run: >
           pip-audit -r requirements.txt
-          --ignore-vuln PYSEC-2026-4114
-          --ignore-vuln CVE-2026-49272
           --ignore-vuln CVE-2026-137940

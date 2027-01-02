@@ -1,6 +1,5 @@
 requests==2.34.2
 beautifulsoup4==4.12.3
-tweepy==4.15.0
 python-dotenv==1.2.5
 certifi==2026.11.20
 pyautogui==0.9.54

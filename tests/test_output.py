@@ -37,22 +37,6 @@ class ResolveOutputFileTest(unittest.TestCase):
         self.assertEqual(co.parse_output(raw), co.parse_output(split))
 
 
-class ConfirmPostTest(unittest.TestCase):
-    def test_requires_yes(self):
-        from actions.post import confirm_post
-        with mock.patch("sys.stdin.isatty", return_value=True):
-            with mock.patch("builtins.input", return_value="y"):
-                self.assertTrue(confirm_post(3))
-            with mock.patch("builtins.input", return_value=""):
-                self.assertFalse(confirm_post(3))
-
-    def test_non_interactive_aborts_unless_yes_flag(self):
-        from actions.post import confirm_post
-        with mock.patch("sys.stdin.isatty", return_value=False):
-            self.assertFalse(confirm_post(3))
-            self.assertTrue(confirm_post(3, assume_yes=True))
-
-
 class TVTokyoBroadcastTimeTest(unittest.TestCase):
     def test_uses_config_duration(self):
         self.assertEqual(build_broadcast_time("22:00:00", "22:00-22:58"), "22:00-22:58")
