@@ -10,7 +10,6 @@ from unittest import mock
 import requests
 
 import actions.gather as gather
-import actions.post as post
 import core.output as co
 import main
 from actions.xsearch import _carry_over
@@ -138,7 +137,7 @@ class EpisodeWithoutUrlTest(TempOutputTest):
         path, _ = co.write_output(self.out, "20261207", episodes)
         text = path.read_text(encoding="utf-8")
         self.assertEqual(co.parse_output(text), episodes)
-        self.assertEqual(len(post.build_tweets(text, datetime(2026, 12, 7))), 1)
+        self.assertEqual(text.count("\n\n"), 1)  # 空行は日付見出しの後だけ（番組の途中で途切れない）
 
     def test_split_keeps_episode_without_url(self):
         block = "●番組(NHK)\n" + "\n".join(f"・{'あ' * 50}{i}\nhttps://x/{i}" for i in range(3)) + "\n・URL無しの回"
@@ -146,51 +145,6 @@ class EpisodeWithoutUrlTest(TempOutputTest):
 
     def test_header_without_parentheses(self):
         self.assertEqual(co.parse_output("●番組名だけ\n・回\nhttps://x/1\n"), [Episode("番組名だけ", "", "回", "https://x/1")])
-
-
-class PostTest(TempOutputTest):
-    ENV = {k: "test" for k in ("API_KEY", "API_SECRET", "ACCESS_TOKEN", "ACCESS_SECRET")}
-
-    def setUp(self):
-        super().setUp()
-        self.file = self.out / "20261207.txt"
-        self.write("回2")
-        self.progress = self.out / "post_progress" / "20261207.json"
-
-    def write(self, second, first="回1"):
-        self.file.write_text(f"●A(NHK)\n・{first}\nhttps://x/1\n\n●B(NHK)\n・{second}\nhttps://x/2\n", encoding="utf-8")
-
-    def run_post(self, results, **kwargs):
-        client = mock.Mock()
-        client.create_tweet.side_effect = [
-            r if isinstance(r, Exception) else mock.Mock(data={"id": r}) for r in results]
-        with mock.patch.dict("os.environ", self.ENV), mock.patch.object(post, "load_dotenv"), \
-                mock.patch.object(post.tweepy, "Client", return_value=client), \
-                mock.patch.object(post, "setup_logger"), mock.patch.object(post.time, "sleep"):
-            ok = post.run_post("20261207", assume_yes=True, **kwargs)
-        calls = [(c.kwargs["text"].split("\n・")[1].split("\n")[0], c.kwargs["in_reply_to_tweet_id"])
-                 for c in client.create_tweet.call_args_list]
-        return ok, calls
-
-    def test_posts_thread_and_clears_progress(self):
-        self.assertEqual(self.run_post(["10", "11"]), (True, [("回1", None), ("回2", "10")]))
-        self.assertFalse(self.progress.exists())
-
-    def test_resumes_after_failure(self):
-        self.assertFalse(self.run_post(["10", RuntimeError("down")])[0])
-        self.write("直した回2")  # まだ投稿していない部分は直してよい
-        self.assertEqual(self.run_post(["11"]), (True, [("直した回2", "10")]))
-        self.assertFalse(self.progress.exists())
-
-    def test_refuses_to_resume_when_posted_part_was_edited(self):
-        self.run_post(["10", RuntimeError("down")])
-        self.write("回2", first="変えた回1")
-        self.assertEqual(self.run_post([]), (False, []))
-        self.assertTrue(self.run_post(["20", "21"], restart=True)[0])
-
-    def test_too_long_tweet_stops_before_posting(self):
-        self.write("あ" * 150)
-        self.assertEqual(self.run_post([]), (False, []))
 
 
 class CarryOverTest(unittest.TestCase):

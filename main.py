@@ -6,7 +6,6 @@ from actions.append_watch_list import run_append_watch_list
 from actions.gather import run_gather
 from actions.merge import run_merge
 from actions.open import run_open
-from actions.post import run_post
 from actions.xsearch import run_xsearch
 
 # コマンド名: (説明, 実行する関数, 追加オプション)
@@ -22,10 +21,6 @@ COMMANDS = {
                lambda args: run_append_watch_list(args.date), []),
     "open": ("取得した情報に含まれるURLをブラウザで一括で開きます。",
              lambda args: run_open(args.date), []),
-    "post": ("取得した情報を整理してTwitterに投稿します（プレビューを出し、確認してから投稿）。",
-             lambda args: run_post(args.date, assume_yes=args.yes, restart=args.restart),
-             [("--yes", "確認せずに投稿します。"),
-              ("--restart", "途中まで投稿した記録を使わず、最初から投稿します。")]),
 }
 
 
@@ -46,7 +41,7 @@ def _date_arg(value: str) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python main.py", description="ニュース番組の情報収集・投稿")
+    parser = argparse.ArgumentParser(prog="python main.py", description="ニュース番組の情報収集")
     subparsers = parser.add_subparsers(dest="command", metavar="コマンド")
     for name, (help_text, run, flags) in COMMANDS.items():
         sub = subparsers.add_parser(name, help=help_text, description=help_text)
